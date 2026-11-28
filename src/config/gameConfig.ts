@@ -68,6 +68,29 @@ export const CONFIG = {
     maxCursorRadius: 1.6,
   },
 
+  /** Arena pegada a la mesa: se coloca sobre una hoja de papel detectada en la imagen. */
+  table: {
+    /** Campo de visión horizontal (lado largo del vídeo) supuesto si no se puede estimar, y límites. */
+    defaultFovDeg: 63,
+    minFovDeg: 35,
+    maxFovDeg: 100,
+    /** Radio real de la arena en metros: el mayor que cabe en pantalla, entre estos límites. */
+    minRadiusM: 0.07,
+    maxRadiusM: 0.4,
+    /** Márgenes de pantalla (fracción) que respeta el borde de la arena al ajustar su tamaño. */
+    fitMarginX: 0.05,
+    fitMarginTop: 0.15,
+    fitMarginBottom: 0.1,
+    /** Búsqueda de la hoja: cada cuánto se analiza un fotograma y a qué anchura. */
+    scanIntervalMs: 220,
+    scanWidth: 320,
+    /** Detecciones seguidas y casi idénticas (en fracción del fotograma) para fijar la arena sola. */
+    stableScans: 3,
+    stableTolerance: 0.015,
+    /** Error de reproyección máximo (px) para aceptar la pose. */
+    maxPoseErrorPx: 8,
+  },
+
   grab: {
     /** Radio de captura asistida alrededor del cursor (pendiente de playtest). */
     assistRadius: 0.25,
@@ -258,6 +281,8 @@ export const CONFIG = {
 
   audio: {
     masterVolume: 0.5,
+    /** Volumen de la música (independiente de los efectos), por debajo de ellos. */
+    musicVolume: 0.32,
     pitchJitter: 0.05,
   },
 

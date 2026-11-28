@@ -1,8 +1,8 @@
 {
   "name": "gremlin-rush",
   "private": true,
-  "version": "0.1.0",
-  "description": "GREMLIN RUSH — arcade WebAR controlado con la mano (fase P0: factibilidad)",
+  "version": "1.0.0",
+  "description": "GREMLIN RUSH — arcade WebAR controlado con una mano: atrapa gremlins y lánzalos contra los demás",
   "type": "module",
   "scripts": {
     "prepare-assets": "node scripts/prepare-assets.mjs",

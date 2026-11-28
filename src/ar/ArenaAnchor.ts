@@ -7,19 +7,21 @@ export interface ArenaCalibration {
   tiltDeg: number;
 }
 
+export type AnchorMode = 'overlay' | 'table';
+
 /**
  * Contrato de anclaje: cómo se relaciona la pantalla con el plano de juego.
- * El resto del juego solo conoce esta interfaz, de modo que un anclaje por imagen
- * podría sustituir a la superposición sin tocar gestos, física ni render.
+ * El resto del juego solo conoce esta interfaz: gestos, física y render no saben si la arena
+ * está superpuesta o pegada a la mesa.
  */
 export interface ArenaAnchor {
-  /** 'overlay' = arena superpuesta a la cámara (NO anclada al mundo). 'image' = anclada a un patrón físico. */
-  readonly mode: 'overlay' | 'image';
+  /** 'overlay' = arena superpuesta a la cámara (NO anclada al mundo). 'table' = anclada a una hoja sobre la mesa. */
+  readonly mode: AnchorMode;
   /** Texto honesto que se muestra al jugador sobre el modo activo. */
   readonly label: string;
   readonly camera: PerspectiveCamera;
-  /** false si el anclaje se perdió temporalmente (la superposición nunca lo pierde). */
-  readonly tracking: boolean;
+  /** false mientras la arena no tiene dónde colocarse (p. ej. todavía no se ha encontrado la hoja). */
+  readonly ready: boolean;
 
   layout(viewWidth: number, viewHeight: number, calibration: ArenaCalibration): void;
 

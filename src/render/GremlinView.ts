@@ -7,7 +7,6 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   RingGeometry,
   SphereGeometry,
   type Material,
@@ -15,6 +14,8 @@ import {
 import { CONFIG, PALETTE } from '../config/gameConfig';
 import { clamp, damp, lerp } from '../core/math';
 import type { Gremlin, GremlinKind } from '../game/Gremlin';
+import { FOREGROUND_LAYER, setLayerDeep } from './SceneRenderer';
+import { addOutline, toon } from './toon';
 
 const FLAT = -Math.PI / 2;
 const P = CONFIG.physics;
@@ -37,20 +38,20 @@ const eyeMaterial = new MeshBasicMaterial({ color: PALETTE.smokeWhite });
 const pupilMaterial = new MeshBasicMaterial({ color: PALETTE.ink });
 const inkMaterial = new MeshBasicMaterial({ color: 0x0c0d1c });
 
-const runnerBody = new MeshLambertMaterial({ color: PALETTE.gremlinGreen });
-const runnerBelly = new MeshLambertMaterial({ color: 0xd3f98a });
-const runnerDark = new MeshLambertMaterial({ color: 0x4f8a12 });
+const runnerBody = toon(PALETTE.gremlinGreen);
+const runnerBelly = toon(0xd3f98a);
+const runnerDark = toon(0x4f8a12);
 
-const bombBody = new MeshLambertMaterial({ color: PALETTE.chaosOrange });
-const bombDark = new MeshLambertMaterial({ color: 0x9a3f12 });
-const bombCap = new MeshLambertMaterial({ color: 0x2c2d4a });
+const bombBody = toon(PALETTE.chaosOrange);
+const bombDark = toon(0x9a3f12);
+const bombCap = toon(0x2c2d4a);
 const bombAlert = new MeshBasicMaterial({ color: PALETTE.alertRed });
 const sparkMaterial = new MeshBasicMaterial({ color: PALETTE.scoreYellow });
 
-const tankBody = new MeshLambertMaterial({ color: PALETTE.armorViolet });
-const tankBodyHurt = new MeshLambertMaterial({ color: 0xb48cf5, emissive: PALETTE.alertRed, emissiveIntensity: 0.35 });
-const tankArmor = new MeshLambertMaterial({ color: 0x4d3fb0, flatShading: true });
-const tankDark = new MeshLambertMaterial({ color: 0x2c2466 });
+const tankBody = toon(PALETTE.armorViolet);
+const tankBodyHurt = toon(0xb48cf5, PALETTE.alertRed, 0.35);
+const tankArmor = toon(0x4d3fb0);
+const tankDark = toon(0x2c2466);
 
 const shadowMaterial = new MeshBasicMaterial({
   color: 0x000000,
@@ -162,6 +163,7 @@ export class GremlinView {
   private readonly chargeRing: Mesh;
   private readonly chargeMaterial: MeshBasicMaterial;
   private kind: GremlinKind | null = null;
+  private inForeground = false;
   private height = 0;
   private stretch = 1;
   private time = Math.random() * 10;
@@ -181,6 +183,9 @@ export class GremlinView {
       part(sphere, runnerBody, 0.2, 1.3, 1.02, 0.2, 0.2, 0.2),
     ];
     runner.add(runnerBodyMesh, belly, earLeft, earRight, this.runnerMouth, ...this.runnerArms);
+    addOutline(runnerBodyMesh);
+    addOutline(earLeft, 0.14);
+    addOutline(earRight, 0.14);
 
     // ── Bomb ──
     const bomb = new Group();
@@ -190,6 +195,8 @@ export class GremlinView {
     fuse.rotation.z = 0.35;
     this.bombSpark = part(sphere, sparkMaterial, -0.2, 2.98, 0, 0.16, 0.16, 0.16);
     bomb.add(bombBodyMesh, cap, fuse, this.bombSpark);
+    addOutline(bombBodyMesh, 0.07);
+    addOutline(cap, 0.12);
 
     // ── Tank ──
     const tank = new Group();
@@ -217,6 +224,7 @@ export class GremlinView {
       brow,
       ...this.tankCracks,
     );
+    addOutline(tankBodyMesh, 0.06);
 
     this.rigs = {
       runner: {
@@ -260,6 +268,8 @@ export class GremlinView {
     this.chargeRing.position.y = 0.06;
 
     this.group.add(this.shadow, this.hoverRing, this.targetRing, this.chargeRing, this.lifted);
+    // Las señales de interfaz nunca quedan tapadas por la silueta de la mano.
+    for (const ring of [this.hoverRing, this.targetRing, this.chargeRing]) ring.layers.set(FOREGROUND_LAYER);
     this.group.visible = false;
   }
 
@@ -290,6 +300,12 @@ export class GremlinView {
       this.rigs.tank.root.visible = g.kind === 'tank';
     }
     const rig = this.rigs[g.kind];
+    // El gremlin sujeto está ENTRE los dedos: se dibuja por encima de la mano real.
+    const foreground = g.state === 'held';
+    if (foreground !== this.inForeground) {
+      this.inForeground = foreground;
+      setLayerDeep(this.lifted, foreground ? FOREGROUND_LAYER : 0);
+    }
     this.time += dtSeconds;
     const t = this.time;
     const r = g.radius;

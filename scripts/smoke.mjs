@@ -6,6 +6,9 @@
 //  B) Simulación (?sim=1): el ratón hace de mano. Recorre una partida completa:
 //     inicio por gesto → práctica → combate → puntuación → pausa → derrota → reinicio por gesto.
 //  C) Simulación con partida corta: victoria por tiempo, bonus y récord.
+//  D) Arena pegada a la mesa: vídeo sintético de una mesa con una hoja como cámara falsa;
+//     detección automática, núcleo en el centro real de la hoja, esquinas a mano y cambio a superpuesta.
+//  E) Oleada 2 (simulación empezando a los 48 s): aparecen Bomb y Tank y un Bomb lanzado explota.
 //
 // Uso: npm run smoke   (arranca su propio servidor de desarrollo)
 import { mkdir } from 'node:fs/promises';
@@ -13,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { writeTableVideo } from './fake-table-video.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const shots = join(root, 'qa-artifacts');
@@ -24,13 +28,14 @@ const check = (name, ok, detail = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const VIEWPORT = { width: 844, height: 390 };
 
-async function launch() {
+async function launch(extraArgs = []) {
   const args = [
     '--use-fake-ui-for-media-stream',
     '--use-fake-device-for-media-stream',
     '--ignore-gpu-blocklist',
     '--enable-gpu',
     '--use-angle=d3d11',
+    ...extraArgs,
   ];
   // Chrome primero: en Edge la cámara falsa se corta sola a los pocos segundos (comprobado en Edge
   // de escritorio con una página mínima, sin código del juego), lo que invalida la parte A.
@@ -129,14 +134,17 @@ async function confirmWithPalm(page, expected) {
  * Atrapa un gremlin y lo lanza hacia otro. Devuelve true si consigue un golpe nuevo,
  * false si falla, y null si todavía no había munición y objetivo (no cuenta como intento).
  */
-async function grabAndThrow(page) {
-  const before = await gr(page, 'g.metrics.counters.hits');
+async function grabAndThrow(page, preferKind = '') {
+  const before = await gr(page, 'g.metrics.counters.hits + g.metrics.counters.explosions');
   const list = (await gr(page, 'g.gremlins()')).filter((g) => g.state === 'walking');
-  if (list.length < 2) {
+  // El Tank no se puede levantar: solo sirve como objetivo.
+  const candidates = list.filter((g) => g.kind !== 'tank');
+  const ammo = candidates.find((g) => g.kind === preferKind) ?? candidates[0];
+  const target = ammo && list.find((g) => g.id !== ammo.id);
+  if (!ammo || !target) {
     await sleep(300);
     return null;
   }
-  const [ammo, target] = list;
   await page.mouse.move(ammo.x, ammo.y, { steps: 4 });
   await sleep(120);
   await page.mouse.down();
@@ -156,25 +164,30 @@ async function grabAndThrow(page) {
     await sleep(8);
   }
   await sleep(700);
-  return (await gr(page, 'g.metrics.counters.hits')) > before;
+  return (await gr(page, 'g.metrics.counters.hits + g.metrics.counters.explosions')) > before;
 }
 
 /** Lanza gremlins hasta que se cumpla la condición o se agote el tiempo. */
-async function throwUntil(page, expr, timeoutMs) {
+async function throwUntil(page, expr, timeoutMs, preferKind = '') {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await gr(page, expr)) return true;
-    await grabAndThrow(page);
+    await grabAndThrow(page, preferKind);
   }
   return gr(page, expr);
 }
 
-async function openSimulated(browser, baseUrl, query) {
+/** @param settings ajustes guardados con los que arranca la página (p. ej. { assisted: true }). */
+async function openSimulated(browser, baseUrl, query, settings = null) {
   const page = await browser.newPage({ viewport: VIEWPORT });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${baseUrl}?sim=1&${query}`);
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate((s) => {
+    localStorage.clear();
+    if (s) localStorage.setItem('gremlinrush.ajustes.v1', JSON.stringify(s));
+  }, settings);
+  if (settings) await page.reload();
   await page.getByRole('button', { name: 'Activar cámara' }).click();
   await waitFor(page, `g.state() === 'prepare'`, 10000, 'prepare');
   return { page, errors };
@@ -273,6 +286,105 @@ async function shortWin(browser, baseUrl) {
   await page.close();
 }
 
+/** Réplica de videoToScreen (object-fit: cover centrado y espejo opcional). */
+function videoToScreen(x, y, vw, vh, W, H, mirrored) {
+  const scale = Math.max(W / vw, H / vh);
+  const sx = (W - vw * scale) / 2 + x * scale;
+  return { x: mirrored ? W - sx : sx, y: (H - vh * scale) / 2 + y * scale };
+}
+
+async function tableAnchoring(baseUrl) {
+  console.log('\nD) Arena pegada a la mesa (vídeo sintético de una mesa con una hoja carta)');
+  const video = join(shots, 'mesa-sintetica.y4m');
+  const scene = await writeTableVideo(video);
+  const browser = await launch([`--use-file-for-fake-video-capture=${video}`]);
+  try {
+    const page = await browser.newPage({ viewport: VIEWPORT });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${baseUrl}?diag=1`);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.getByRole('button', { name: 'Activar cámara' }).click();
+    await waitFor(page, `g.state() === 'prepare'`, 60000, 'prepare');
+    const anchored = await waitFor(page, `g.anchor().ready`, 15000, 'arena fijada');
+    const a = await gr(page, 'g.anchor()');
+    check('la hoja se detecta sola y la arena se fija a la mesa', anchored && a.mode === 'table', `radio ${a.radiusCm.toFixed(1)} cm, altura ${a.heightCm.toFixed(1)} cm, error ${a.errorPx.toFixed(2)} px`);
+    check(
+      `la altura estimada del móvil es la real (vídeo generado a ${scene.heightCm} cm)`,
+      Math.abs(a.heightCm - scene.heightCm) < 4,
+      `${a.heightCm.toFixed(1)} cm`,
+    );
+
+    const expected = videoToScreen(scene.center.x, scene.center.y, scene.width, scene.height, a.view.width, a.view.height, a.mirrored);
+    const core = await gr(page, 'g.core()');
+    const off = Math.hypot(core.x - expected.x, core.y - expected.y);
+    check('el núcleo queda en el centro real de la hoja', off < 10, `desvío ${off.toFixed(1)} px${a.mirrored ? ' (imagen en espejo)' : ''}`);
+    check('el modo se anuncia con honestidad', await page.getByText('Arena pegada a la mesa · no muevas el móvil').isVisible());
+    await sleep(900);
+    await page.screenshot({ path: join(shots, 'd1-mesa-anclada.png') });
+
+    // Marcado a mano (alternativa si la detección automática falla).
+    await page.getByText('Ajustar arena').click();
+    await page.getByRole('button', { name: 'Marcar esquinas a mano' }).click();
+    const handles = page.locator('.table-handle:visible');
+    check('se pueden marcar las esquinas a mano (4 puntos arrastrables)', (await handles.count()) === 4);
+    const first = handles.first();
+    const box = await first.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 6, box.y + box.height / 2 - 4, { steps: 3 });
+    await page.mouse.up();
+    await page.screenshot({ path: join(shots, 'd2-esquinas-a-mano.png') });
+    await page.getByRole('button', { name: 'Fijar arena aquí' }).click();
+    const manualOk = await waitFor(page, `g.anchor().ready`, 3000, 'arena fijada a mano');
+    const core2 = await gr(page, 'g.core()');
+    check('con las esquinas a mano la arena vuelve a fijarse sobre la hoja', manualOk && Math.hypot(core2.x - expected.x, core2.y - expected.y) < 25);
+
+    // Con la imagen quieta, la vigilancia de movimiento no debe dar falsas alarmas.
+    await sleep(2500);
+    const still = await gr(page, '({ ready: g.anchor().ready, corr: g.motion() })');
+    check('con el móvil quieto la arena sigue fijada (sin falsas alarmas)', still.ready, `correlación ${still.corr.toFixed(3)}`);
+    // F16: si el móvil se mueve, la arena se retira, se busca la hoja y se recoloca sola.
+    await gr(page, 'g.loseAnchor()');
+    const lostNow = !(await gr(page, 'g.anchor().ready'));
+    const recovered = await waitFor(page, `g.anchor().ready`, 8000, 'arena recolocada');
+    check('F16 pérdida de anclaje: se avisa, se busca la hoja y la arena se recoloca sola', lostNow && recovered);
+
+    await page.getByText('Ajustar arena').click();
+    await page.getByRole('button', { name: 'Jugar sin hoja' }).click();
+    const overlay = await gr(page, 'g.anchor()');
+    check('«Jugar sin hoja» cambia a la arena superpuesta', overlay.mode === 'overlay' && overlay.ready);
+    check('sin errores de ejecución (mesa)', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+}
+
+async function laterWave(browser, baseUrl) {
+  console.log('\nE) Oleada 2 con mano simulada: Bomb, Tank y explosión');
+  // Modo asistido: el ratón no defiende, así que con enemigos más lentos el núcleo aguanta lo bastante
+  // para ver llegar y lanzar un Bomb (y de paso se prueba el ajuste).
+  const { page, errors } = await openSimulated(browser, baseUrl, 'inicio=48', { assisted: true });
+  await confirmWithPalm(page, 'playing');
+  await sleep(500);
+  await throwUntil(page, `g.session.phase === 'combat'`, 45000);
+  const banner = await page.getByText('Oleada 2').waitFor({ timeout: 4000 }).then(() => true).catch(() => false);
+  check('la oleada 2 se anuncia en pantalla', banner);
+  const bombs = await waitFor(page, `g.gremlins().some((x) => x.kind === 'bomb')`, 15000, 'Bomb');
+  check('F09 aparece el Bomb', bombs);
+  const tanks = await waitFor(page, `g.gremlins().some((x) => x.kind === 'tank')`, 25000, 'Tank');
+  check('F09 aparece el Tank (pesa: no se puede levantar)', tanks);
+  await page.screenshot({ path: join(shots, 'e1-oleada2.png') });
+  const exploded = await throwUntil(page, `g.metrics.counters.explosions > 0 || g.state() !== 'playing'`, 30000, 'bomb');
+  const c = await gr(page, 'g.metrics.counters');
+  check('F08 un Bomb lanzado explota', exploded && c.explosions > 0, `${c.explosions} explosiones, ${c.hits} golpes`);
+  await page.screenshot({ path: join(shots, 'e2-explosion.png') });
+  check('sin errores de ejecución (oleada 2)', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
 const server = await createServer({ root, logLevel: 'error', server: { port: 5199, strictPort: false } });
 await server.listen();
 const baseUrl = server.resolvedUrls.local[0];
@@ -284,6 +396,8 @@ try {
   await deniedCamera(browser, baseUrl);
   await fullMatch(browser, baseUrl);
   await shortWin(browser, baseUrl);
+  await laterWave(browser, baseUrl);
+  await tableAnchoring(baseUrl);
 } finally {
   await browser?.close();
   await server.close();

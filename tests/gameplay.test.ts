@@ -442,8 +442,28 @@ describe('GameSession (reglas de la partida)', () => {
     expect(maxInFirstWave).toBe(WAVES[0].maxAttackers);
     expect(max).toBe(WAVES[2].maxAttackers);
     expect(max).toBeLessThanOrEqual(M.maxEnemies);
-    expect(maxBombs).toBe(M.maxBombs);
+    // Con los huecos llenos de Runners y Tanks no siempre hay sitio para el tope de Bombs.
+    expect(maxBombs).toBeGreaterThan(0);
+    expect(maxBombs).toBeLessThanOrEqual(M.maxBombs);
     expect(maxTanks).toBe(M.maxTanks);
+  });
+
+  it('el tope de Bombs se respeta aunque haya sitio para más', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.2); // por encima del peso de Tank, por debajo del de Bomb
+    session.start(false, { startAtSeconds: 30 });
+    let maxBombs = 0;
+    while (session.phase === 'combat') {
+      // Solo se dejan vivos (y quietos) los Bombs: los demás se retiran para que siempre haya hueco.
+      for (const g of world.gremlins) {
+        if (g.state !== 'walking') continue;
+        if (g.kind === 'bomb') g.speed = 0.0001;
+        else g.state = 'inactive';
+      }
+      world.update(STEP);
+      session.update(STEP, 0, 0, false);
+      maxBombs = Math.max(maxBombs, world.countKind('bomb'));
+    }
+    expect(maxBombs).toBe(M.maxBombs);
   });
 
   it('el modo asistido ralentiza a los enemigos y espacia las apariciones', () => {

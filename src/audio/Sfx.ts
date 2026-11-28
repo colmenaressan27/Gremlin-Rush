@@ -35,6 +35,11 @@ export class Sfx {
     }
   }
 
+  /** Contexto de audio desbloqueado (lo comparte la música). */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
   }

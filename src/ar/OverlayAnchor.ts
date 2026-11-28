@@ -2,11 +2,10 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { CONFIG } from '../config/gameConfig';
 import type { Vec2 } from '../core/math';
 import type { ArenaAnchor, ArenaCalibration } from './ArenaAnchor';
+import { screenRayToPlane, worldToScreen } from './cameraRay';
 
 const NEAR = 0.05;
 const FAR = 60;
-/** Componente vertical mínima del rayo para considerar que apunta hacia el suelo. */
-const MIN_DOWNWARD = 1e-4;
 const FIT_PASSES = 8;
 const FIT_TOLERANCE = 0.005;
 const RIM_SAMPLES = 16;
@@ -20,13 +19,12 @@ const RIM_SAMPLES = 16;
 export class OverlayAnchor implements ArenaAnchor {
   readonly mode = 'overlay' as const;
   readonly label = 'Arena superpuesta · no anclada a la mesa';
-  readonly tracking = true;
+  readonly ready = true;
   readonly camera = new PerspectiveCamera(CONFIG.arena.fovDeg, 1, NEAR, FAR);
 
   private viewWidth = 1;
   private viewHeight = 1;
   private readonly point = new Vector3();
-  private readonly origin = new Vector3();
 
   layout(viewWidth: number, viewHeight: number, calibration: ArenaCalibration): void {
     this.viewWidth = Math.max(1, viewWidth);
@@ -74,21 +72,10 @@ export class OverlayAnchor implements ArenaAnchor {
   }
 
   screenToArena(xPx: number, yPx: number, planeY: number, out: Vec2): boolean {
-    const ndcX = (xPx / this.viewWidth) * 2 - 1;
-    const ndcY = -((yPx / this.viewHeight) * 2 - 1);
-    this.origin.setFromMatrixPosition(this.camera.matrixWorld);
-    this.point.set(ndcX, ndcY, 0.5).unproject(this.camera).sub(this.origin);
-    if (this.point.y > -MIN_DOWNWARD) return false;
-    const t = (planeY - this.origin.y) / this.point.y;
-    out.x = this.origin.x + this.point.x * t;
-    out.y = this.origin.z + this.point.z * t;
-    return true;
+    return screenRayToPlane(this.camera, this.viewWidth, this.viewHeight, xPx, yPx, planeY, out);
   }
 
   arenaToScreen(x: number, height: number, z: number, out: Vec2): Vec2 {
-    this.point.set(x, height, z).project(this.camera);
-    out.x = (this.point.x * 0.5 + 0.5) * this.viewWidth;
-    out.y = (-this.point.y * 0.5 + 0.5) * this.viewHeight;
-    return out;
+    return worldToScreen(this.camera, this.viewWidth, this.viewHeight, x, height, z, out);
   }
 }

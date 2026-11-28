@@ -14,6 +14,13 @@ export interface Settings {
   largeText: boolean;
   /** Modo asistido: enemigos más lentos y apariciones más espaciadas. */
   assisted: boolean;
+  music: boolean;
+  /** 'table' = arena pegada a una hoja sobre la mesa; 'overlay' = superpuesta a la imagen. */
+  anchorMode: 'table' | 'overlay';
+  /** Tamaño de la hoja que se usa como referencia en la mesa. */
+  sheetSize: 'letter' | 'a4';
+  /** La mano real tapa a los gremlins que quedan detrás de ella. */
+  handOcclusion: boolean;
   arenaScale: number;
   arenaOffsetY: number;
   arenaTiltDeg: number;
@@ -37,6 +44,10 @@ export function defaultSettings(): Settings {
     diagnostics: false,
     largeText: false,
     assisted: false,
+    music: true,
+    anchorMode: 'table',
+    sheetSize: 'letter',
+    handOcclusion: true,
     arenaScale: 1,
     arenaOffsetY: CONFIG.arena.defaultOffsetY,
     arenaTiltDeg: CONFIG.arena.defaultTiltDeg,
@@ -54,6 +65,11 @@ export function loadSettings(): Settings {
       // Solo se aceptan claves conocidas y del mismo tipo que el valor por defecto.
       if (typeof saved[key] === typeof merged[key]) merged[key] = saved[key];
     }
+    // Los valores de lista se comprueban uno a uno: un texto desconocido vuelve al valor por defecto.
+    const defaults = defaultSettings();
+    if (base.cameraFacing !== 'environment' && base.cameraFacing !== 'user') base.cameraFacing = defaults.cameraFacing;
+    if (base.anchorMode !== 'table' && base.anchorMode !== 'overlay') base.anchorMode = defaults.anchorMode;
+    if (base.sheetSize !== 'letter' && base.sheetSize !== 'a4') base.sheetSize = defaults.sheetSize;
     return base;
   } catch {
     return base;

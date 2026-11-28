@@ -2,12 +2,12 @@
 
 **Versión:** 1.0 · **Fecha:** 10 de noviembre de 2026 · **Idioma:** español
 
-## Estado de la implementación (11 nov 2026)
-Las fases **P0** y **P1** están implementadas: cámara, detección de mano, arena superpuesta y una partida mínima completa (práctica, Runners que atacan el núcleo, 3 vidas, puntuación, récord local, victoria a los 90 s, derrota y reinicio por gesto). Verificado en PC; **sin cifras registradas de teléfono real**. Bomb, Tank, combos por tiempo y oleadas llegan en P2.
+## Estado de la implementación (28 nov 2026) — versión 1.0
+Juego completo de principio a fin: la arena **se pega a la mesa** sobre una hoja de papel (o se superpone si no hay hoja), tutorial guiado, combate de 90 s en 3 oleadas con **Runner, Bomb y Tank**, combo ×1–×5, 3 vidas, récord local, victoria, derrota y reinicio por gesto. La mano real tapa a los gremlins, música por capas y efectos sintetizados, pausa automática (mano ausente, cambio de pestaña o móvil movido) y publicación gratuita con HTTPS en GitHub Pages. Verificado en PC (84 pruebas unitarias y prueba de humo con cámara simulada); **sin cifras registradas de teléfono real**.
 
 - Instalar y arrancar: `setup.cmd` y luego `iniciar.cmd` → guía en `docs/11_GUIA_DE_USO.md`.
-- Informe de P1 y qué probar en el móvil: `docs/12_P1_VERTICAL_SLICE.md`.
-- Informe de P0, decisiones técnicas y matriz F01–F18: `docs/10_P0_FACTIBILIDAD.md`.
+- Informe de entrega, matriz de criterios F01–F18 y hoja de prueba en teléfono: `docs/13_ENTREGA_FINAL.md`.
+- Informes anteriores: `docs/12_P1_VERTICAL_SLICE.md` (P1) y `docs/10_P0_FACTIBILIDAD.md` (P0).
 - Biblia de arte, reglas y sensaciones: `JUEGO.md`.
 
 El resto de este documento describe el kit original de preproducción.

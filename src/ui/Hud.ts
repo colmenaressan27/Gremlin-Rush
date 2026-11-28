@@ -7,12 +7,25 @@ export type HudMode = 'hidden' | 'prepare' | 'playing' | 'result';
 export interface HudCallbacks {
   onCalibrationChange(): void;
   onOpenSettings(): void;
+  /** Modo mesa: volver a buscar la hoja. */
+  onRescan(): void;
+  /** Modo mesa: marcar las esquinas de la hoja a mano. */
+  onManualCorners(): void;
+  onUseOverlay(): void;
+  onUseTable(): void;
 }
 
 export interface ResultRow {
   label: string;
   value: string;
 }
+
+export type PauseReason = 'hand' | 'anchor';
+
+const PAUSE_TEXT: Record<PauseReason, string> = {
+  hand: 'Muestra la mano para seguir',
+  anchor: 'Déjalo quieto y que se vea la hoja: la arena vuelve sola',
+};
 
 const RING_RADIUS = 46;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -30,6 +43,8 @@ export class Hud {
   private readonly left: HTMLElement;
   private readonly timer: HTMLElement;
   private readonly pause: HTMLElement;
+  private readonly pauseTitle: HTMLElement;
+  private readonly pauseText: HTMLElement;
   private lastLives = -1;
   private readonly combo: HTMLElement;
   private readonly comboLabel: HTMLElement;
@@ -46,6 +61,8 @@ export class Hud {
   private lastTutorial = '';
   private readonly hint: HTMLElement;
   private readonly calibration: HTMLElement;
+  private readonly overlayOnly: HTMLElement[] = [];
+  private readonly tableOnly: HTMLElement[] = [];
   private readonly settingsButton: HTMLButtonElement;
   private readonly result: HTMLElement;
   private readonly resultTitle: HTMLElement;
@@ -74,7 +91,9 @@ export class Hud {
     this.timer.setAttribute('role', 'timer');
     this.pause = el('div', 'pause');
     this.pause.setAttribute('role', 'status');
-    this.pause.append(el('p', 'pause-title', 'Pausa'), el('p', '', 'Muestra la mano para seguir'));
+    this.pauseTitle = el('p', 'pause-title', 'Pausa');
+    this.pauseText = el('p', '', PAUSE_TEXT.hand);
+    this.pause.append(this.pauseTitle, this.pauseText);
     this.pause.hidden = true;
 
     // Combo: multiplicador grande y una barra que se vacía con la ventana de tiempo.
@@ -166,7 +185,7 @@ export class Hud {
   setMode(mode: HudMode): void {
     this.root.dataset.mode = mode;
     this.root.hidden = mode === 'hidden';
-    this.calibration.hidden = mode !== 'prepare';
+    this.calibration.hidden = mode !== 'prepare' || !this.calibrationAllowed;
     this.settingsButton.hidden = mode !== 'prepare' && mode !== 'result';
     this.result.hidden = mode !== 'result';
     this.left.hidden = mode !== 'playing';
@@ -179,7 +198,7 @@ export class Hud {
       this.lastCombo = 0;
       this.lastTutorial = '';
     }
-    this.confirm.hidden = mode !== 'prepare' && mode !== 'result';
+    this.confirm.hidden = (mode !== 'prepare' && mode !== 'result') || !this.confirmAllowed;
   }
 
   /**
@@ -258,8 +277,12 @@ export class Hud {
     this.timer.classList.toggle('chip-critical', urgent);
   }
 
-  setPaused(paused: boolean): void {
+  /** @param reason 'hand' = falta la mano; 'anchor' = el móvil se movió y se busca otra vez la hoja. */
+  setPaused(paused: boolean, reason: PauseReason = 'hand'): void {
     if (this.pause.hidden === paused) this.pause.hidden = !paused;
+    if (!paused) return;
+    setText(this.pauseTitle, reason === 'hand' ? 'Pausa' : 'El móvil se movió');
+    setText(this.pauseText, PAUSE_TEXT[reason]);
   }
 
   setAnchorLabel(text: string): void {
@@ -318,13 +341,58 @@ export class Hud {
     const panel = el('details', 'calibration');
     panel.append(el('summary', '', 'Ajustar arena'));
     const sliders = el('div', 'calibration-sliders');
+    const position = this.slider('Posición', ARENA_LIMITS.offsetY, s.arenaOffsetY, (v) => (s.arenaOffsetY = v));
+    const tilt = this.slider('Inclinación', ARENA_LIMITS.tiltDeg, s.arenaTiltDeg, (v) => (s.arenaTiltDeg = v));
+    const rescan = this.action('Buscar la hoja otra vez', () => this.callbacks.onRescan());
+    const manual = this.action('Marcar esquinas a mano', () => this.callbacks.onManualCorners());
+    const toOverlay = this.action('Jugar sin hoja', () => this.callbacks.onUseOverlay());
+    const toTable = this.action('Pegar la arena a la mesa', () => this.callbacks.onUseTable());
+    this.overlayOnly.push(position, tilt, toTable);
+    this.tableOnly.push(rescan, manual, toOverlay);
     sliders.append(
       this.slider('Tamaño', ARENA_LIMITS.scale, s.arenaScale, (v) => (s.arenaScale = v)),
-      this.slider('Posición', ARENA_LIMITS.offsetY, s.arenaOffsetY, (v) => (s.arenaOffsetY = v)),
-      this.slider('Inclinación', ARENA_LIMITS.tiltDeg, s.arenaTiltDeg, (v) => (s.arenaTiltDeg = v)),
+      position,
+      tilt,
+      rescan,
+      manual,
+      toOverlay,
+      toTable,
     );
     panel.append(sliders);
     return panel;
+  }
+
+  /** Muestra en el panel de ajuste solo los controles del modo de anclaje activo. */
+  setAnchorMode(mode: 'table' | 'overlay'): void {
+    for (const node of this.overlayOnly) node.hidden = mode !== 'overlay';
+    for (const node of this.tableOnly) node.hidden = mode !== 'table';
+  }
+
+  /** Oculta el panel de ajuste mientras se busca la hoja (la tarjeta de búsqueda ocupa su sitio). */
+  setCalibrationVisible(visible: boolean): void {
+    this.calibrationAllowed = visible;
+    this.calibration.hidden = !visible || this.root.dataset.mode !== 'prepare';
+  }
+
+  private calibrationAllowed = true;
+  private confirmAllowed = true;
+
+  /** El anillo de "palma aquí" solo tiene sentido cuando la arena (y su núcleo) está colocada. */
+  setConfirmVisible(visible: boolean): void {
+    if (visible === this.confirmAllowed) return;
+    this.confirmAllowed = visible;
+    const mode = this.root.dataset.mode;
+    this.confirm.hidden = (mode !== 'prepare' && mode !== 'result') || !visible;
+  }
+
+  private action(label: string, onClick: () => void): HTMLButtonElement {
+    const b = el('button', 'button-small', label);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      (this.calibration as HTMLDetailsElement).open = false;
+      onClick();
+    });
+    return b;
   }
 
   private slider(

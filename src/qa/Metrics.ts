@@ -15,6 +15,7 @@ export interface GestureCounters {
   /** Agarres perdidos porque la mano dejó de verse. */
   dropsLost: number;
   hits: number;
+  explosions: number;
   trackingLosses: number;
 }
 
@@ -42,6 +43,7 @@ export class Metrics {
     dropsSlow: 0,
     dropsLost: 0,
     hits: 0,
+    explosions: 0,
     trackingLosses: 0,
   };
 
@@ -55,7 +57,7 @@ export class Metrics {
   resetSession(): void {
     const c = this.counters;
     c.pinches = c.grabs = c.misses = c.throws = 0;
-    c.dropsSlow = c.dropsLost = c.hits = c.trackingLosses = 0;
+    c.dropsSlow = c.dropsLost = c.hits = c.explosions = c.trackingLosses = 0;
     this.sessionWindows = 0;
     this.sessionFpsSum = 0;
     this.sessionFpsMin = 0;

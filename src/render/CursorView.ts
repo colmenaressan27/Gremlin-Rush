@@ -11,6 +11,7 @@ import { CONFIG, PALETTE } from '../config/gameConfig';
 import { clamp, damp } from '../core/math';
 import type { GrabController } from '../interaction/GrabController';
 import type { HandState } from '../input/GestureInterpreter';
+import { FOREGROUND_LAYER, setLayerDeep } from './SceneRenderer';
 
 const FLAT = -Math.PI / 2;
 const TH = CONFIG.throwing;
@@ -66,6 +67,8 @@ export class CursorView {
     this.arrow.visible = false;
 
     this.group.add(this.ring, this.arrow);
+    // Cursor y flecha se dibujan por encima de la mano real (segunda pasada).
+    setLayerDeep(this.group, FOREGROUND_LAYER);
   }
 
   sync(hand: HandState, grab: GrabController, dtSeconds: number): void {

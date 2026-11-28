@@ -22,3 +22,23 @@ export function videoToScreen(
   out.y = (viewHeight - shownHeight) / 2 + v * shownHeight;
   return out;
 }
+
+/** Inversa de videoToScreen: píxel de pantalla → punto normalizado del fotograma (sin espejo). */
+export function screenToVideo(
+  x: number,
+  y: number,
+  videoWidth: number,
+  videoHeight: number,
+  viewWidth: number,
+  viewHeight: number,
+  mirrored: boolean,
+  out: Vec2,
+): Vec2 {
+  const scale = Math.max(viewWidth / videoWidth, viewHeight / videoHeight);
+  const shownWidth = videoWidth * scale;
+  const shownHeight = videoHeight * scale;
+  const sx = mirrored ? viewWidth - x : x;
+  out.x = (sx - (viewWidth - shownWidth) / 2) / shownWidth;
+  out.y = (y - (viewHeight - shownHeight) / 2) / shownHeight;
+  return out;
+}

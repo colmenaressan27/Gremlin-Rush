@@ -96,16 +96,18 @@ export class GameSession {
     this.bestCombo = 0;
     this.lifeBonus = 0;
     this.nextPortal = Math.floor(Math.random() * CONFIG.arena.portalCount);
+    this.skipSeconds = clamp(options.startAtSeconds ?? 0, 0, this.duration * 0.98);
     if (withPractice) {
       this.phase = 'practice';
       this.spawnTimer = M.practiceRespawnSeconds;
       for (let i = 0; i < M.practicePopulation; i++) this.spawnWanderer();
     } else {
       this.beginCombat();
-      const skip = clamp(options.startAtSeconds ?? 0, 0, this.duration * 0.98);
-      this.timeLeft = this.duration - skip;
     }
   }
+
+  /** Solo pruebas: segundos de combate que se dan por transcurridos al empezar. */
+  private skipSeconds = 0;
 
   /**
    * @param avoidValid si hay mano, (avoidX, avoidY) es su posición en la arena:
@@ -165,7 +167,7 @@ export class GameSession {
 
   private beginCombat(): void {
     this.phase = 'combat';
-    this.timeLeft = this.duration;
+    this.timeLeft = this.duration - this.skipSeconds;
     this.wave = 0;
     this.waveSpawns = 0;
     this.spawnTimer = this.interval(WAVES[0], 0);

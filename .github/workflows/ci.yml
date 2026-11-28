@@ -1,0 +1,33 @@
+# Comprobación automática en cada envío a main y en cada pull request:
+# tipos, pruebas unitarias y compilación de producción. No publica nada.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Preparar recursos de visión (WASM y modelo de mano)
+        run: npm run prepare-assets
+      - name: Tipos
+        run: npm run typecheck
+      - name: Pruebas unitarias
+        run: npm test
+      - name: Compilación
+        run: npm run build

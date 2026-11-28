@@ -88,6 +88,7 @@ export class Screens {
     const steps = el('ol', 'steps');
     for (const text of [
       'Apoya el móvil en un soporte, en horizontal, apuntando a la mesa.',
+      'Pon una hoja blanca (carta o A4) sobre la mesa: la arena se pegará encima.',
       'Mete una mano en la imagen. Solo una, y que se vea entera.',
       'Pellizca un gremlin con pulgar e índice. Suelta con un golpe de muñeca para lanzarlo.',
       'Durante la partida no se toca la pantalla: todo se hace con la mano.',
@@ -205,8 +206,23 @@ export class Screens {
     sensHelp.id = `${sensId}-ayuda`;
     sensRow.append(sensLabel, sens, sensHelp);
 
+    const sheetId = nextFieldId();
+    const sheetRow = el('div', 'field');
+    const sheetLabel = el('label', '', 'Hoja de referencia sobre la mesa');
+    sheetLabel.htmlFor = sheetId;
+    const sheet = el('select');
+    sheet.id = sheetId;
+    sheet.append(new Option('Carta (21,6 × 27,9 cm)', 'letter'), new Option('A4 (21 × 29,7 cm)', 'a4'));
+    sheet.value = s.sheetSize;
+    sheet.addEventListener('change', () => {
+      s.sheetSize = sheet.value === 'a4' ? 'a4' : 'letter';
+      changed();
+    });
+    sheetRow.append(sheetLabel, sheet);
+
     details.append(
       cameraRow,
+      sheetRow,
       sensRow,
       this.checkbox('Invertir espejo (si la mano se mueve al revés)', s.flipMirror, (v) => {
         s.flipMirror = v;
@@ -216,8 +232,16 @@ export class Screens {
         s.reduceEffects = v;
         changed();
       }),
-      this.checkbox('Sonido', s.sound, (v) => {
+      this.checkbox('Efectos de sonido', s.sound, (v) => {
         s.sound = v;
+        changed();
+      }),
+      this.checkbox('Música', s.music, (v) => {
+        s.music = v;
+        changed();
+      }),
+      this.checkbox('La mano real tapa a los gremlins', s.handOcclusion, (v) => {
+        s.handOcclusion = v;
         changed();
       }),
       this.checkbox('Texto grande', s.largeText, (v) => {

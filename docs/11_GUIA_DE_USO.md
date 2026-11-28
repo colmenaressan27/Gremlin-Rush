@@ -34,6 +34,19 @@ La primera vez, Windows puede preguntar por el Firewall: permite **Node.js** en 
 
 > Pendiente de validación manual: este acceso por certificado local está comprobado con Chrome de escritorio, no todavía con un iPhone ni un Android reales.
 
+### Opción recomendada para jugar sin el PC: publicarlo gratis en GitHub Pages (HTTPS)
+
+El repositorio ya incluye el flujo de publicación (`.github/workflows/pages.yml`). **Solo se ejecuta cuando tú lo pides.** Resultado: una dirección `https://<tu-usuario>.github.io/Gremlin-Rush/` que abre en cualquier móvil sin avisos de certificado y sin tener el PC encendido.
+
+1. Sube los cambios a GitHub (`git push`).
+2. En GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions** (una sola vez).
+3. Pestaña **Actions → «Publicar en GitHub Pages» → Run workflow**. Tarda unos 2 minutos.
+4. La dirección aparece en el resumen de la ejecución y en Settings → Pages.
+
+La página es pública (cualquiera con el enlace puede abrirla). La cámara se sigue procesando solo en el móvil de cada jugador: no hay servidor que reciba vídeo. Para retirarla: Settings → Pages → Unpublish site.
+
+Cada vez que haya cambios, se repite el paso 3. La comprobación automática (`.github/workflows/ci.yml`: tipos, pruebas y compilación) se ejecuta sola en cada `git push` y no publica nada.
+
 ### Plan B si el certificado local da problemas: túnel HTTPS gratuito
 
 Esto hace que la **página** del juego sea accesible desde Internet mientras el túnel esté abierto (el vídeo de la cámara sigue sin salir del móvil). Úsalo solo si estás de acuerdo con eso.
@@ -43,21 +56,30 @@ Esto hace que la **página** del juego sea accesible desde Internet mientras el 
 3. En otra terminal: `cloudflared tunnel --url http://localhost:5190`
 4. Abre en el móvil la dirección `https://….trycloudflare.com` que muestra la segunda terminal. No hay aviso de certificado ni hace falta cuenta.
 
-## 4. Montaje físico recomendado
+## 4. Montaje físico y la hoja sobre la mesa
 
 - Móvil en un **soporte estable**, en **horizontal**, cámara trasera mirando a la mesa en diagonal (unos 45°), a 30–40 cm de la superficie.
-- Te sientas detrás del móvil, viendo la pantalla, y metes **una mano** en la imagen por un lado o por debajo.
+- Pon una **hoja blanca** (carta o A4, la que elijas en Ajustes) sobre la mesa, delante del móvil. Que se vea **entera** en la imagen y que la mesa sea más oscura que la hoja (madera, tela o cualquier color que no sea blanco).
+- Al pulsar «Activar cámara», el juego busca la hoja: dibuja su contorno en amarillo, se pone verde cuando la ve estable y **la arena se pega encima** sola (en 1–2 segundos). El chip de arriba dice «Arena pegada a la mesa · no muevas el móvil».
+- **Deja la hoja y el móvil quietos** durante la partida. Si el móvil se mueve, el juego lo nota, pausa y vuelve a colocar la arena solo en cuanto ve la hoja; si no la encuentra en 8 segundos, sigue con la arena superpuesta.
+- Si no la encuentra: «Marcar esquinas a mano» y arrastra los 4 puntos a las esquinas de la hoja → «Fijar arena aquí». O «Jugar sin hoja» (arena superpuesta, no anclada).
+- Te sientas detrás del móvil, viendo la pantalla, y metes **una mano** en la imagen por un lado o por debajo. La mano tapa a los gremlins que quedan detrás de ella, como si estuvieran de verdad en la mesa.
 - Luz uniforme y abundante. Evita una ventana o lámpara justo detrás de la mesa (contraluz).
-- Mesa despejada. Mejor una superficie que contraste con tu piel.
 - La mano debe verse entera, con el pulgar y el índice visibles para la cámara.
 
-Esta postura es una recomendación de partida **sin validar todavía**. Si resulta incómoda, prueba la cámara frontal (Ajustes → Cámara → Frontal) con el móvil mirando hacia ti.
+Esta postura es una recomendación de partida **sin validar todavía en un teléfono**. Si resulta incómoda, prueba la cámara frontal (Ajustes → Cámara → Frontal) con el móvil mirando hacia ti.
 
 ## 5. Cómo se juega
 
-**Objetivo:** que el núcleo del centro aguante 90 segundos. Los gremlins salen de los portales naranjas y corren hacia él; cada uno que lo toca le quita una de sus tres vidas. Para eliminarlos, atrapa uno y lánzalo contra otro: caen los dos y sumas puntos. Si con un lanzamiento golpeas a varios, cada golpe vale más.
+**Objetivo:** que el núcleo del centro aguante 90 segundos. Los gremlins salen de los portales naranjas y van hacia él; cada uno que lo toca le quita una de sus tres vidas. Para eliminarlos, atrapa uno y lánzalo contra otro: caen los dos y sumas puntos. Encadena golpes seguidos (menos de 2,5 s entre uno y otro) para subir el **combo** hasta ×5.
 
-La primera vez hay una **práctica** sin reloj ni peligro: termina cuando consigues tu primer golpe. Si quitas la mano más de unos segundos en pleno combate, la partida se pausa sola y sigue cuando la mano vuelve.
+La primera vez hay un **tutorial** de 3 pasos, sin reloj ni peligro: atrapar, lanzar contra otro y «¡Defiende el núcleo!». Después, el combate tiene **3 oleadas**: solo Runners; llegan los Bomb y los Tank; y la oleada final. Si quitas la mano más de unos segundos, cambias de pestaña o se mueve el móvil, la partida se pausa sola y sigue cuando todo vuelve a estar en su sitio.
+
+| Enemigo | Cómo reconocerlo | Qué hacer |
+|---|---|---|
+| Runner | Verde, ovalado, orejas | Munición básica: atrápalo y lánzalo |
+| Bomb | Naranja, redondo, con mecha | Lánzalo contra un grupo: explota y derriba a todos los de alrededor (y a otros Bomb) |
+| Tank | Morado, ancho, con casco | No se puede levantar. Dale 3 golpes (pierde la armadura por partes) o hazle explotar un Bomb cerca |
 
 | Quieres… | Haz… |
 |---|---|
@@ -69,7 +91,7 @@ La primera vez hay una **práctica** sin reloj ni peligro: termina cuando consig
 
 La pantalla solo se toca antes de jugar: para dar permiso, cambiar ajustes y colocar la arena.
 
-**Ajustes disponibles** (pantalla inicial): cámara trasera/frontal, sensibilidad del pellizco, invertir espejo, reducir efectos, sonido y diagnóstico. **Ajustar arena** (pantalla de preparación): tamaño, posición e inclinación. Todo se guarda solo en ese dispositivo.
+**Ajustes disponibles** (pantalla inicial): cámara trasera/frontal, hoja de referencia (carta o A4), sensibilidad del pellizco, invertir espejo, reducir efectos, efectos de sonido, música, la mano real tapa a los gremlins, texto grande, modo asistido (enemigos más lentos) y diagnóstico. **Ajustar arena** (pantalla de preparación): tamaño; sobre la mesa, además, «Buscar la hoja otra vez», «Marcar esquinas a mano» y «Jugar sin hoja»; en la arena superpuesta, posición, inclinación y «Pegar la arena a la mesa». Todo se guarda solo en ese dispositivo.
 
 **Privacidad:** el vídeo se analiza dentro del navegador del móvil. No se graba, no se envía a ningún servidor y no hay cuentas ni analíticas. Para apagar la cámara: botón «Ajustes» (antes o después de una ronda) o cierra la pestaña.
 
@@ -84,6 +106,10 @@ La pantalla solo se toca antes de jugar: para dar permiso, cambiar ajustes y col
 | Cuesta atrapar | Ajustes → sube la sensibilidad; mejora la luz; acerca la mano a la cámara |
 | Se lanza sin querer | Baja la sensibilidad y avísame con la línea «Último» del diagnóstico |
 | «No se pudo cargar el detector de mano» | Ejecuta `setup.cmd` otra vez (faltó la descarga del modelo) |
+| No encuentra la hoja | Que se vea entera y sin la mano encima; mesa más oscura que la hoja; más luz y sin reflejos fuertes. Si sigue sin verla: «Marcar esquinas a mano» |
+| La arena no coincide con la hoja | Revisa en Ajustes que el tamaño de hoja (carta/A4) sea el correcto y pulsa «Buscar la hoja otra vez» |
+| «El móvil se movió» sin haberlo tocado | Una vibración de la mesa o un cambio brusco de luz. Fija mejor el soporte; si ocurre a menudo, avísame con la línea «Cámara» del diagnóstico (el valor «quieto» baja de 0,55 cuando el juego cree que se movió) |
+| Los gremlins desaparecen alrededor de la mano | Es la mano real tapándolos; si molesta, Ajustes → desactiva «La mano real tapa a los gremlins» |
 | Va a tirones | Activa el diagnóstico y anota FPS y Visión; prueba añadiendo `?delegate=cpu` a la dirección |
 
 ## 7. Comandos para quien quiera revisar el proyecto
@@ -93,10 +119,10 @@ La pantalla solo se toca antes de jugar: para dar permiso, cambiar ajustes y col
 | `npm run dev` | Servidor local sin HTTPS (`http://localhost:5190`), solo para este PC |
 | `npm run dev:movil` | Lo mismo que `iniciar.cmd` |
 | `npm test` | Pruebas unitarias |
-| `npm run smoke` | Prueba de humo automática en Chrome (cámara falsa + mano simulada); capturas en `qa-artifacts/` |
-| `npm run build` | Versión estática en `dist/`, lista para un alojamiento gratuito con HTTPS (se documentará en P4) |
+| `npm run smoke` | Prueba de humo automática en Chrome: cámara falsa, mano simulada con el ratón y un vídeo sintético de una mesa con una hoja para el anclaje; capturas en `qa-artifacts/` |
+| `npm run build` | Versión estática en `dist/`, la misma que se publica en GitHub Pages |
 
-Parámetros de dirección útiles: `?diag=1` (diagnóstico), `?delegate=cpu` (detección sin GPU), `?sim=1` (solo desarrollo: el ratón hace de mano; botón izquierdo = pellizco, botón derecho o tecla O = palma abierta).
+Parámetros de dirección útiles: `?diag=1` (diagnóstico), `?delegate=cpu` (detección sin GPU), `?sim=1` (solo desarrollo: el ratón hace de mano; botón izquierdo = pellizco, botón derecho o tecla O = palma abierta). Solo en desarrollo o simulación: `?duracion=N` acorta la partida y `?inicio=N` la empieza con N segundos transcurridos.
 
 ## 8. Dependencias y licencias
 
@@ -111,4 +137,4 @@ Parámetros de dirección útiles: `?diag=1` (diagnóstico), `?delegate=cpu` (de
 | @vitejs/plugin-basic-ssl | Certificado local para HTTPS | MIT |
 | playwright-core | Prueba de humo (usa el Chrome ya instalado) | Apache-2.0 |
 
-No hay modelos 3D, imágenes, sonidos ni música de terceros: las figuras son geometría generada por código y los sonidos se sintetizan en el navegador. Ningún servicio de pago, clave ni cuenta.
+No hay modelos 3D, imágenes, sonidos ni música de terceros: las figuras son geometría generada por código y los sonidos y la música se sintetizan en el navegador. La detección de la hoja y el cálculo de la pose son código propio. Ningún servicio de pago, clave ni cuenta (GitHub Pages es gratuito para repositorios públicos).
