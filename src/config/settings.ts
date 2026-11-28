@@ -15,8 +15,11 @@ export interface Settings {
   /** Modo asistido: enemigos más lentos y apariciones más espaciadas. */
   assisted: boolean;
   music: boolean;
-  /** 'table' = arena pegada a una hoja sobre la mesa; 'overlay' = superpuesta a la imagen. */
-  anchorMode: 'table' | 'overlay';
+  /** 'table' = arena pegada a una hoja sobre la mesa; 'surface' = colocada a mano sobre la mesa, sin hoja. */
+  anchorMode: 'table' | 'surface';
+  /** Sin hoja: centro de la arena en pantalla (fracciones 0..1) donde se fijó la última vez. */
+  surfaceX: number;
+  surfaceY: number;
   /** Tamaño de la hoja que se usa como referencia en la mesa. */
   sheetSize: 'letter' | 'a4';
   /** La mano real tapa a los gremlins que quedan detrás de ella. */
@@ -46,6 +49,8 @@ export function defaultSettings(): Settings {
     assisted: false,
     music: true,
     anchorMode: 'table',
+    surfaceX: 0.5,
+    surfaceY: 0.62,
     sheetSize: 'letter',
     handOcclusion: true,
     arenaScale: 1,
@@ -68,7 +73,9 @@ export function loadSettings(): Settings {
     // Los valores de lista se comprueban uno a uno: un texto desconocido vuelve al valor por defecto.
     const defaults = defaultSettings();
     if (base.cameraFacing !== 'environment' && base.cameraFacing !== 'user') base.cameraFacing = defaults.cameraFacing;
-    if (base.anchorMode !== 'table' && base.anchorMode !== 'overlay') base.anchorMode = defaults.anchorMode;
+    // La antigua arena "superpuesta" (versión 1.0) pasa a ser la colocada a mano sin hoja.
+    if ((base.anchorMode as string) === 'overlay') base.anchorMode = 'surface';
+    if (base.anchorMode !== 'table' && base.anchorMode !== 'surface') base.anchorMode = defaults.anchorMode;
     if (base.sheetSize !== 'letter' && base.sheetSize !== 'a4') base.sheetSize = defaults.sheetSize;
     return base;
   } catch {

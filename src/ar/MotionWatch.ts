@@ -18,6 +18,7 @@ const ADAPT_RATE = 0.05;
 const MIN_TEXTURE = 3;
 /** Margen alrededor de la caja de la mano (fracción del fotograma). */
 const HAND_MARGIN = 0.06;
+const BRIGHTNESS_INTERVAL_MS = 1000;
 
 /**
  * Correlación normalizada entre dos imágenes del mismo tamaño, ignorando las celdas marcadas en mask.
@@ -66,6 +67,8 @@ export class MotionWatch {
   private height = 0;
   private lastCheck = Number.NEGATIVE_INFINITY;
   private strikes = 0;
+  private lastBrightness = Number.NEGATIVE_INFINITY;
+  private meanBrightness = 255;
 
   reset(): void {
     this.reference = null;
@@ -85,9 +88,45 @@ export class MotionWatch {
    * @returns true cuando la imagen lleva un rato sin parecerse a la de referencia (el móvil se movió).
    */
   update(video: HTMLVideoElement, now: number, handBox: ArrayLike<number> | null): boolean {
-    if (!this.reference || now - this.lastCheck < CHECK_INTERVAL_MS) return false;
+    const correlation = this.measure(video, now, handBox);
+    if (correlation === null || !this.reference) return false;
+    if (correlation < MOVED_CORRELATION) {
+      this.strikes++;
+    } else {
+      this.strikes = 0;
+      if (correlation > ADAPT_CORRELATION && !handBox) {
+        for (let i = 0; i < this.reference.length; i++) {
+          this.reference[i]! += (this.current[i]! - this.reference[i]!) * ADAPT_RATE;
+        }
+      }
+    }
+    return this.strikes >= STRIKES_TO_MOVE;
+  }
+
+  /**
+   * Brillo medio de la imagen (0–255), medido como mucho una vez por segundo. Sirve para avisar de que
+   * falta luz: con poca luz la cámara alarga la exposición, los dedos salen movidos y el detector falla.
+   */
+  brightness(video: HTMLVideoElement, now: number): number {
+    if (now - this.lastBrightness >= BRIGHTNESS_INTERVAL_MS) {
+      this.lastBrightness = now;
+      if (this.sample(video)) {
+        let sum = 0;
+        for (let i = 0; i < this.current.length; i++) sum += this.current[i]!;
+        this.meanBrightness = sum / Math.max(1, this.current.length);
+      }
+    }
+    return this.meanBrightness;
+  }
+
+  /**
+   * Correlación de la imagen actual con la de referencia (como mucho cada 300 ms; null si no toca o no
+   * hay referencia). No cambia la referencia.
+   */
+  measure(video: HTMLVideoElement, now: number, handBox: ArrayLike<number> | null): number | null {
+    if (!this.reference || now - this.lastCheck < CHECK_INTERVAL_MS) return null;
     this.lastCheck = now;
-    if (!this.sample(video) || this.current.length !== this.reference.length) return false;
+    if (!this.sample(video) || this.current.length !== this.reference.length) return null;
 
     const w = this.width;
     const h = this.height;
@@ -100,17 +139,7 @@ export class MotionWatch {
       for (let y = y0; y < h; y++) for (let x = x0; x <= x1; x++) this.mask[y * w + x] = 1;
     }
     this.correlation = normalizedCorrelation(this.reference, this.current, handBox ? this.mask : null);
-    if (this.correlation < MOVED_CORRELATION) {
-      this.strikes++;
-    } else {
-      this.strikes = 0;
-      if (this.correlation > ADAPT_CORRELATION && !handBox) {
-        for (let i = 0; i < this.reference.length; i++) {
-          this.reference[i]! += (this.current[i]! - this.reference[i]!) * ADAPT_RATE;
-        }
-      }
-    }
-    return this.strikes >= STRIKES_TO_MOVE;
+    return this.correlation;
   }
 
   private sample(video: HTMLVideoElement): boolean {

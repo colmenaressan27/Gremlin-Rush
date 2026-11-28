@@ -13,9 +13,14 @@ export const CONFIG = {
   vision: {
     wasmDir: 'mediapipe/wasm',
     modelFile: 'models/hand_landmarker.task',
-    minDetectionConfidence: 0.5,
-    minPresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5,
+    /**
+     * Umbrales de MediaPipe (por defecto 0,5). Más bajos = el seguimiento "insiste" más antes de dar la
+     * mano por perdida y vuelve a encontrarla antes en posturas difíciles (pellizco visto desde arriba,
+     * mano de canto). Los falsos positivos los filtra la capa de gestos (mano estable 150 ms).
+     */
+    minDetectionConfidence: 0.4,
+    minPresenceConfidence: 0.35,
+    minTrackingConfidence: 0.35,
     /** Límite de detecciones por segundo; la cámara rara vez entrega más de 30. */
     maxDetectHz: 30,
   },
@@ -28,14 +33,30 @@ export const CONFIG = {
     sensitivitySpan: 0.1,
     /** Peso de los landmarks 3D (invariantes a rotación) frente a los 2D de imagen. */
     worldWeight: 0.5,
-    /** Permanencia mínima: a 30 Hz equivale a 2 muestras para cerrar y 3 para abrir. */
-    closeDwellMs: 30,
-    openDwellMs: 60,
+    /**
+     * Permanencia mínima tras el filtro de mediana de 3 muestras (que ya exige 2 lecturas seguidas):
+     * cerrar = en cuanto la mediana cruza el umbral; abrir = una muestra más (≈30 ms a 30 Hz).
+     */
+    closeDwellMs: 0,
+    openDwellMs: 30,
+    /**
+     * Umbrales adaptativos: se aprende la apertura típica de la mano del jugador (ratio con la mano
+     * abierta). Si es menor que la prevista, ambos umbrales se escalan en proporción (conservando la
+     * histéresis), como mucho hasta el 75 %: por debajo, un pellizco real (puntas a 1–2 cm) dejaría de contar.
+     */
+    adaptiveExpectedOpen: 0.85,
+    adaptiveMinScale: 0.75,
+    /** Constante de tiempo (s) con la que la referencia de mano abierta baja si el jugador abre menos. */
+    adaptiveDecaySeconds: 8,
     /** Tiempo con mano visible antes de aceptar gestos. */
     stableMs: 150,
-    /** Tolerancia a pérdidas de seguimiento: sin agarre / con agarre (oclusión). */
-    graceMs: 350,
-    holdGraceMs: 650,
+    /** Tolerancia a pérdidas de seguimiento: sin agarre / con agarre (oclusión, movimiento rápido). */
+    graceMs: 450,
+    holdGraceMs: 900,
+    /** Tamaño aparente de la mano (alturas de fotograma) por debajo del cual se avisa de que se ve pequeña. */
+    smallHandSize: 0.11,
+    /** Brillo medio (0–255) por debajo del cual se avisa de que falta luz. */
+    darkScene: 55,
     /** Filtro One Euro del cursor (en alturas de pantalla). */
     cursorMinCutoffHz: 1.4,
     cursorBeta: 9,

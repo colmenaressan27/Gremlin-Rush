@@ -4,6 +4,8 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  GridHelper,
+  LineBasicMaterial,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -114,6 +116,7 @@ export class ArenaView {
   private readonly portals: Portal[] = [];
   private readonly flash: Mesh;
   private readonly flashMaterial: MeshBasicMaterial;
+  private readonly placementGrid: GridHelper;
   private readonly baseEmissive = new Color(PALETTE.scoreYellow);
   private readonly hitColor = new Color(PALETTE.alertRed);
   private lives = CORE_SEGMENTS;
@@ -234,6 +237,18 @@ export class ArenaView {
     this.flash.position.y = 0.02;
     this.flash.visible = false;
     this.group.add(this.flash);
+
+    // Rejilla grande sobre el plano de la mesa, solo al colocar la arena sin hoja: ayuda a igualar la
+    // inclinación con la de la mesa real (las líneas deben "tumbarse" como las vetas o bordes de la mesa).
+    this.placementGrid = new GridHelper(9, 18, PALETTE.scoreYellow, PALETTE.gremlinGreen);
+    const gridMaterial = this.placementGrid.material as LineBasicMaterial;
+    gridMaterial.transparent = true;
+    gridMaterial.opacity = 0.45;
+    gridMaterial.depthWrite = false;
+    this.placementGrid.position.y = 0.002;
+    this.placementGrid.renderOrder = -4;
+    this.placementGrid.visible = false;
+    this.group.add(this.placementGrid);
   }
 
   private flatRing(inner: number, outer: number, color: number, opacity: number): Object3D {
@@ -248,6 +263,11 @@ export class ArenaView {
   }
 
   /** Sobre la mesa el suelo es más translúcido para que se vea la superficie real. */
+  /** Muestra la rejilla de colocación (arena sin hoja, antes de fijarla). */
+  setPlacementGrid(visible: boolean): void {
+    this.placementGrid.visible = visible;
+  }
+
   setTableMode(table: boolean): void {
     this.floorMaterial.opacity = table ? FLOOR_OPACITY_TABLE : FLOOR_OPACITY_OVERLAY;
   }

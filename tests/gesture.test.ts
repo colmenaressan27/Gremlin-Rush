@@ -65,6 +65,37 @@ describe('GestureInterpreter', () => {
     expect(gi.state.pinching).toBe(false);
   });
 
+  it('una lectura errónea suelta mientras sostiene no suelta el gremlin (filtro de mediana)', () => {
+    feed(OPEN, 8);
+    feed(CLOSED, 4);
+    expect(gi.state.pinching).toBe(true);
+    gi.clearEvents();
+    // El detector "ve" los dedos abiertos un solo fotograma (fallo típico al girar la mano).
+    feed(OPEN, 1);
+    feed(CLOSED, 4);
+    expect(gi.state.pinching).toBe(true);
+    expect(gi.events.pinchEnd).toBeNull();
+  });
+
+  it('se adapta a quien abre poco la mano: puede soltar sin abrirla del todo', () => {
+    // Este jugador, con la mano "abierta", apenas separa pulgar e índice (cámara desde arriba, mano pequeña).
+    const smallOpen = G.pinchOpenRatio * 0.9;
+    feed(smallOpen, 400); // ~13 s: la referencia de mano abierta baja hasta su apertura real
+    expect(gi.thresholds.open).toBeLessThan(smallOpen);
+    feed(CLOSED, 4);
+    expect(gi.state.pinching).toBe(true);
+    gi.clearEvents();
+    feed(smallOpen, 3);
+    expect(gi.state.pinching).toBe(false);
+    expect(gi.events.pinchEnd).toBe('open');
+  });
+
+  it('los umbrales adaptativos nunca bajan tanto como para perder un pellizco real', () => {
+    feed(0.2, 600);
+    expect(gi.thresholds.close).toBeGreaterThanOrEqual(G.pinchCloseRatio * G.adaptiveMinScale - 1e-9);
+    expect(gi.thresholds.open - gi.thresholds.close).toBeGreaterThan(0.1);
+  });
+
   it('confirma el pellizco con permanencia mínima y lo mantiene con histéresis', () => {
     feed(OPEN, 8);
     feed(CLOSED, 1);

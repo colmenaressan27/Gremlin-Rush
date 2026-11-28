@@ -3,7 +3,7 @@
 **Versión:** 1.0 · **Fecha:** 10 de noviembre de 2026 · **Idioma:** español
 
 ## Estado de la implementación (28 nov 2026) — versión 1.0
-Juego completo de principio a fin: la arena **se pega a la mesa** sobre una hoja de papel (o se superpone si no hay hoja), tutorial guiado, combate de 90 s en 3 oleadas con **Runner, Bomb y Tank**, combo ×1–×5, 3 vidas, récord local, victoria, derrota y reinicio por gesto. La mano real tapa a los gremlins, música por capas y efectos sintetizados, pausa automática (mano ausente, cambio de pestaña o móvil movido) y publicación gratuita con HTTPS en GitHub Pages. Verificado en PC (84 pruebas unitarias y prueba de humo con cámara simulada); **sin cifras registradas de teléfono real**.
+Juego completo de principio a fin: la arena **se pega a la mesa** sobre una hoja de papel (o se superpone si no hay hoja), tutorial guiado, combate de 90 s en 3 oleadas con **Runner, Bomb y Tank**, combo ×1–×5, 3 vidas, récord local, victoria, derrota y reinicio por gesto. La mano real tapa a los gremlins, música por capas y efectos sintetizados, pausa automática (mano ausente, cambio de pestaña o móvil movido) y publicación gratuita con HTTPS en GitHub Pages. Versión 1.2: seguimiento de dedos más robusto con indicador en pantalla, modo **sin hoja** (colocar la arena a mano y fijarla) y cámara estable al reactivarla. Verificado en PC (95 pruebas unitarias y prueba de humo 51/51 con cámara simulada); **sin cifras registradas de teléfono real**.
 
 - Instalar y arrancar: `setup.cmd` y luego `iniciar.cmd` → guía en `docs/11_GUIA_DE_USO.md`.
 - Informe de entrega, matriz de criterios F01–F18 y hoja de prueba en teléfono: `docs/13_ENTREGA_FINAL.md`.

@@ -12,6 +12,11 @@ export class CameraError extends Error {
   }
 }
 
+/** Nombres de cámara trasera (iOS y Android, en inglés y español). */
+const BACK_CAMERA = /back|rear|trasera|posterior|environment|facing back/i;
+/** Lentes secundarias o "virtuales" que combinan varias y cambian de zoom solas. */
+const SECONDARY_LENS = /ultra|tele|dual|triple|doble|wide|gran angular|macro|desk|depth|profundidad/i;
+
 function classify(err: unknown): CameraError {
   const name = err instanceof DOMException ? err.name : '';
   const detail = err instanceof Error ? err.message : String(err);
@@ -33,6 +38,29 @@ export class CameraFeed {
   private starting: Promise<void> | null = null;
   private autoMirror = false;
   private facingLabel = 'desconocida';
+  private preferredDeviceId: string | null = null;
+  private preferredFacing: 'environment' | 'user' | null = null;
+
+  /**
+   * Si la cámara trasera elegida es una combinación de lentes o una lente secundaria (por su nombre),
+   * devuelve el id de la cámara trasera principal; si no, null. Solo cambia cuando el nombre lo deja claro.
+   */
+  private async mainBackCamera(track: MediaStreamTrack | undefined): Promise<string | null> {
+    if (!track || !navigator.mediaDevices.enumerateDevices) return null;
+    if (!SECONDARY_LENS.test(track.label)) return null;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const candidates = devices.filter(
+        (d) => d.kind === 'videoinput' && BACK_CAMERA.test(d.label) && !SECONDARY_LENS.test(d.label),
+      );
+      // El nombre más corto suele ser la principal: «Back Camera» / «Cámara trasera».
+      candidates.sort((a, b) => a.label.length - b.label.length);
+      const main = candidates[0];
+      return main && main.deviceId !== track.getSettings().deviceId ? main.deviceId : null;
+    } catch {
+      return null;
+    }
+  }
 
   constructor(readonly video: HTMLVideoElement) {
     video.playsInline = true;
@@ -48,24 +76,54 @@ export class CameraFeed {
     return this.starting;
   }
 
+  /** Pide un flujo: con la cámara exacta de la vez anterior si se conoce, o por orientación. */
+  private async request(facing: 'environment' | 'user', deviceId: string | null): Promise<MediaStream> {
+    const base: MediaTrackConstraints = {
+      width: { ideal: CONFIG.camera.idealWidth },
+      height: { ideal: CONFIG.camera.idealHeight },
+      frameRate: { ideal: CONFIG.camera.idealFps },
+    };
+    const video: MediaTrackConstraints = deviceId
+      ? { ...base, deviceId: { exact: deviceId } }
+      : { ...base, facingMode: { ideal: facing } };
+    return navigator.mediaDevices.getUserMedia({ audio: false, video });
+  }
+
   private async open(facing: 'environment' | 'user'): Promise<void> {
     this.stop();
     if (!window.isSecureContext) throw new CameraError('insecure');
     if (!navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported');
 
+    // Misma cámara física que la vez anterior: al volver a activar la cámara la imagen no cambia
+    // de lente ni de encuadre (en iPhone con varias cámaras traseras podía elegirse otra).
+    const remembered = this.preferredFacing === facing ? this.preferredDeviceId : null;
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: facing },
-          width: { ideal: CONFIG.camera.idealWidth },
-          height: { ideal: CONFIG.camera.idealHeight },
-          frameRate: { ideal: CONFIG.camera.idealFps },
-        },
-      });
+      stream = await this.request(facing, remembered);
     } catch (err) {
-      throw classify(err);
+      if (!remembered) throw classify(err);
+      this.preferredDeviceId = null;
+      try {
+        stream = await this.request(facing, null);
+      } catch (retryErr) {
+        throw classify(retryErr);
+      }
+    }
+
+    // La primera vez, si el sistema eligió una cámara "virtual" de varias lentes (cambia sola de
+    // zoom, p. ej. a gran angular de cerca) o una secundaria, se cambia a la principal.
+    if (!remembered && facing === 'environment') {
+      const better = await this.mainBackCamera(stream.getVideoTracks()[0]);
+      if (better) {
+        for (const track of stream.getTracks()) track.stop();
+        try {
+          stream = await this.request(facing, better);
+        } catch {
+          stream = await this.request(facing, null).catch((e: unknown) => {
+            throw classify(e);
+          });
+        }
+      }
     }
 
     this.stream = stream;
@@ -81,7 +139,12 @@ export class CameraFeed {
       }
     });
 
-    const reported = track.getSettings().facingMode;
+    const settings = track.getSettings();
+    if (settings.deviceId) {
+      this.preferredDeviceId = settings.deviceId;
+      this.preferredFacing = facing;
+    }
+    const reported = settings.facingMode;
     // Una cámara que no declara ser trasera (webcam de PC, cámara frontal) se muestra en espejo.
     this.autoMirror = reported !== 'environment';
     this.facingLabel = reported ?? 'sin declarar';

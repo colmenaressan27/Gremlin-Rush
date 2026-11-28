@@ -1,3 +1,4 @@
+import type { AnchorMode } from '../ar/ArenaAnchor';
 import { ARENA_LIMITS, type Settings } from '../config/settings';
 import type { TrackingStatus } from '../input/GestureInterpreter';
 import { el, nextFieldId, setText } from './dom';
@@ -11,7 +12,11 @@ export interface HudCallbacks {
   onRescan(): void;
   /** Modo mesa: marcar las esquinas de la hoja a mano. */
   onManualCorners(): void;
-  onUseOverlay(): void;
+  /** Colocar la arena a mano, sin hoja. */
+  onUseSurface(): void;
+  /** Sin hoja: volver a mover la arena. */
+  onMoveArena(): void;
+  /** Volver a usar una hoja. */
   onUseTable(): void;
 }
 
@@ -20,14 +25,18 @@ export interface ResultRow {
   value: string;
 }
 
-export type PauseReason = 'hand' | 'anchor';
+/** 'anchor' = el móvil se movió con la arena sobre la hoja; 'surface' = ídem con la arena colocada a mano. */
+export type PauseReason = 'hand' | 'anchor' | 'surface';
 
 const PAUSE_TEXT: Record<PauseReason, string> = {
   hand: 'Muestra la mano para seguir',
   anchor: 'Déjalo quieto y que se vea la hoja: la arena vuelve sola',
+  surface: 'Vuelve a ponerlo como estaba: la partida sigue sola',
 };
 
 const RING_RADIUS = 46;
+/** Espacio (px) que necesitan bajo el anillo su etiqueta y la ayuda inferior. */
+const CONFIRM_LABEL_ROOM = 110;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -45,6 +54,12 @@ export class Hud {
   private readonly pause: HTMLElement;
   private readonly pauseTitle: HTMLElement;
   private readonly pauseText: HTMLElement;
+  private readonly fingers: SVGSVGElement;
+  private readonly fingerLine: SVGLineElement;
+  private readonly thumbDot: SVGCircleElement;
+  private readonly indexDot: SVGCircleElement;
+  private fingersVisible = false;
+  private fingersPinching = false;
   private lastLives = -1;
   private readonly combo: HTMLElement;
   private readonly comboLabel: HTMLElement;
@@ -61,8 +76,8 @@ export class Hud {
   private lastTutorial = '';
   private readonly hint: HTMLElement;
   private readonly calibration: HTMLElement;
-  private readonly overlayOnly: HTMLElement[] = [];
-  private readonly tableOnly: HTMLElement[] = [];
+  /** Controles del panel de ajuste que solo tienen sentido en ciertos modos de anclaje. */
+  private readonly modeOnly = new Map<HTMLElement, AnchorMode[]>();
   private readonly settingsButton: HTMLButtonElement;
   private readonly result: HTMLElement;
   private readonly resultTitle: HTMLElement;
@@ -163,7 +178,19 @@ export class Hud {
     svg.append(track, this.confirmArc);
     this.confirm.append(svg, el('span', 'confirm-label', 'Palma abierta aquí'));
 
+    // Dedos detectados: puntas de pulgar e índice unidas por una línea (amarilla al pellizcar).
+    this.fingers = document.createElementNS(SVG_NS, 'svg');
+    this.fingers.setAttribute('class', 'fingers');
+    this.fingers.setAttribute('aria-hidden', 'true');
+    this.fingerLine = document.createElementNS(SVG_NS, 'line');
+    this.thumbDot = document.createElementNS(SVG_NS, 'circle');
+    this.indexDot = document.createElementNS(SVG_NS, 'circle');
+    for (const dot of [this.thumbDot, this.indexDot]) dot.setAttribute('r', '7');
+    this.fingers.append(this.fingerLine, this.thumbDot, this.indexDot);
+    this.fingers.style.display = 'none';
+
     root.append(
+      this.fingers,
       this.modeChip,
       this.handChip,
       this.left,
@@ -302,6 +329,37 @@ export class Hud {
       tracking === 'ok' ? '✋ Mano detectada' : tracking === 'grace' ? '✋ Recuperando…' : '✋ Acerca la mano';
   }
 
+  /**
+   * Puntas de pulgar e índice tal como las ve el detector (píxeles de pantalla): así el jugador sabe
+   * en todo momento si sus dedos se están viendo y cuándo cuenta el pellizco.
+   */
+  setFingers(visible: boolean, tx: number, ty: number, ix: number, iy: number, pinching: boolean): void {
+    if (!visible) {
+      if (this.fingersVisible) {
+        this.fingersVisible = false;
+        this.fingers.style.display = 'none';
+      }
+      return;
+    }
+    if (!this.fingersVisible) {
+      this.fingersVisible = true;
+      this.fingers.style.display = '';
+    }
+    if (pinching !== this.fingersPinching) {
+      this.fingersPinching = pinching;
+      this.fingers.classList.toggle('fingers-pinching', pinching);
+    }
+    const r = (v: number): string => v.toFixed(1);
+    this.thumbDot.setAttribute('cx', r(tx));
+    this.thumbDot.setAttribute('cy', r(ty));
+    this.indexDot.setAttribute('cx', r(ix));
+    this.indexDot.setAttribute('cy', r(iy));
+    this.fingerLine.setAttribute('x1', r(tx));
+    this.fingerLine.setAttribute('y1', r(ty));
+    this.fingerLine.setAttribute('x2', r(ix));
+    this.fingerLine.setAttribute('y2', r(iy));
+  }
+
   setHint(text: string): void {
     this.hint.hidden = text === '';
     setText(this.hint, text);
@@ -317,6 +375,8 @@ export class Hud {
       style.top = `${y - radius}px`;
       style.width = `${radius * 2}px`;
       style.height = `${radius * 2}px`;
+      // Con el núcleo cerca del borde inferior, la etiqueta va encima del anillo (abajo está la ayuda).
+      this.confirm.classList.toggle('confirm-above', y + radius > this.root.clientHeight - CONFIRM_LABEL_ROOM);
     }
     const rounded = Math.round(progress * 100) / 100;
     if (rounded !== this.lastProgress) {
@@ -341,31 +401,31 @@ export class Hud {
     const panel = el('details', 'calibration');
     panel.append(el('summary', '', 'Ajustar arena'));
     const sliders = el('div', 'calibration-sliders');
+    const size = this.slider('Tamaño', ARENA_LIMITS.scale, s.arenaScale, (v) => (s.arenaScale = v));
     const position = this.slider('Posición', ARENA_LIMITS.offsetY, s.arenaOffsetY, (v) => (s.arenaOffsetY = v));
     const tilt = this.slider('Inclinación', ARENA_LIMITS.tiltDeg, s.arenaTiltDeg, (v) => (s.arenaTiltDeg = v));
     const rescan = this.action('Buscar la hoja otra vez', () => this.callbacks.onRescan());
     const manual = this.action('Marcar esquinas a mano', () => this.callbacks.onManualCorners());
-    const toOverlay = this.action('Jugar sin hoja', () => this.callbacks.onUseOverlay());
-    const toTable = this.action('Pegar la arena a la mesa', () => this.callbacks.onUseTable());
-    this.overlayOnly.push(position, tilt, toTable);
-    this.tableOnly.push(rescan, manual, toOverlay);
-    sliders.append(
-      this.slider('Tamaño', ARENA_LIMITS.scale, s.arenaScale, (v) => (s.arenaScale = v)),
-      position,
-      tilt,
-      rescan,
-      manual,
-      toOverlay,
-      toTable,
-    );
+    const toSurface = this.action('Jugar sin hoja', () => this.callbacks.onUseSurface());
+    const move = this.action('Mover la arena', () => this.callbacks.onMoveArena());
+    const toTable = this.action('Usar una hoja', () => this.callbacks.onUseTable());
+    // Sin hoja, tamaño e inclinación se ajustan en la tarjeta de colocación (con la arena moviéndose).
+    this.modeOnly.set(size, ['table', 'overlay']);
+    this.modeOnly.set(position, ['overlay']);
+    this.modeOnly.set(tilt, ['overlay']);
+    this.modeOnly.set(rescan, ['table']);
+    this.modeOnly.set(manual, ['table']);
+    this.modeOnly.set(toSurface, ['table']);
+    this.modeOnly.set(move, ['surface']);
+    this.modeOnly.set(toTable, ['surface']);
+    sliders.append(size, position, tilt, rescan, manual, toSurface, move, toTable);
     panel.append(sliders);
     return panel;
   }
 
   /** Muestra en el panel de ajuste solo los controles del modo de anclaje activo. */
-  setAnchorMode(mode: 'table' | 'overlay'): void {
-    for (const node of this.overlayOnly) node.hidden = mode !== 'overlay';
-    for (const node of this.tableOnly) node.hidden = mode !== 'table';
+  setAnchorMode(mode: AnchorMode): void {
+    for (const [node, modes] of this.modeOnly) node.hidden = !modes.includes(mode);
   }
 
   /** Oculta el panel de ajuste mientras se busca la hoja (la tarjeta de búsqueda ocupa su sitio). */

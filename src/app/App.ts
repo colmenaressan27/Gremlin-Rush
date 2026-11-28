@@ -3,6 +3,7 @@ import type { AnchorMode } from '../ar/ArenaAnchor';
 import { MotionWatch } from '../ar/MotionWatch';
 import { OverlayAnchor } from '../ar/OverlayAnchor';
 import { SheetScanner } from '../ar/SheetScanner';
+import { SurfaceAnchor } from '../ar/SurfaceAnchor';
 import { SHEET_SIZES, TableAnchor } from '../ar/TableAnchor';
 import { screenToVideo, videoToScreen } from '../ar/viewportMapping';
 import { Music, type MusicMood } from '../audio/Music';
@@ -57,8 +58,11 @@ const HAND_MASK_MAX_AGE_MS = 160;
 const HAND_MASK_DILATE = 1.3;
 /** Tras el final suena la fanfarria; la música vuelve después. */
 const RESULT_MUSIC_DELAY_MS = 2500;
-/** Si tras moverse el móvil no se reencuentra la hoja en este tiempo, se sigue con la arena superpuesta. */
+/** Si tras moverse el móvil no se recupera el anclaje en este tiempo, la partida sigue como está. */
 const ANCHOR_RECOVERY_MS = 8000;
+/** El móvil "volvió a su sitio" si la imagen se parece así de bien a la del anclaje varias veces seguidas. */
+const RETURN_CORRELATION = 0.8;
+const RETURN_CHECKS = 3;
 /** Margen (px) que se deja a los puntos de esquina al colocarlos en pantalla. */
 const HANDLE_MARGIN = 28;
 const LANDMARKS = 21;
@@ -96,6 +100,12 @@ export class App {
 
   private readonly overlayAnchor = new OverlayAnchor();
   private readonly tableAnchor = new TableAnchor();
+  private readonly surfaceAnchor = new SurfaceAnchor();
+  /** Sin hoja: la arena se está colocando (todavía no se ha pulsado «Fijar aquí»). */
+  private placing = true;
+  /** Comprobaciones seguidas en las que la imagen vuelve a parecerse a la del anclaje. */
+  private returnStreak = 0;
+  private readonly stage = byId('stage');
   /** Anclaje activo (mesa o superpuesto): gestos, efectos y HUD trabajan siempre con este. */
   private readonly anchor = new AnchorRouter(this.overlayAnchor);
   private readonly scanner = this.simulated ? null : new SheetScanner();
@@ -190,14 +200,23 @@ export class App {
       onOpenSettings: () => this.openSettings(),
       onRescan: () => this.rescanSheet(),
       onManualCorners: () => this.beginManualCorners(),
-      onUseOverlay: () => this.useAnchor('overlay'),
+      onUseSurface: () => this.useAnchor('surface'),
+      onMoveArena: () => this.moveArena(),
       onUseTable: () => this.useAnchor('table'),
     });
-    this.tableSetup = new TableSetupView({
+    this.tableSetup = new TableSetupView(this.settings, {
       onManual: () => this.beginManualCorners(),
       onConfirmManual: () => this.confirmManualCorners(),
       onCancelManual: () => this.rescanSheet(),
-      onUseOverlay: () => this.useAnchor('overlay'),
+      onUseSurface: () => this.useAnchor('surface'),
+      onUseSheet: () => this.useAnchor('table'),
+      onDrag: (x, y) => this.dragArena(x, y),
+      onSurfaceChange: () => {
+        saveSettings(this.settings);
+        this.layout();
+        this.updateDragPoint();
+      },
+      onConfirmSurface: () => this.confirmSurface(),
     });
     hudRoot.append(this.tableSetup.root);
     this.diagnostics = new DiagnosticsPanel(hudRoot, byId<HTMLCanvasElement>('debug'));
@@ -217,8 +236,13 @@ export class App {
 
     window.addEventListener('resize', () => this.layout());
     window.addEventListener('orientationchange', () => this.layout());
+    window.visualViewport?.addEventListener('resize', () => this.layout());
+    // Si el vídeo cambia de tamaño (otra resolución, giro de la imagen), el encuadre se recalcula:
+    // la mano, la hoja y la arena se proyectan con el tamaño real del vídeo que se está viendo.
+    this.camera.video.addEventListener('resize', () => this.layout());
     document.addEventListener('visibilitychange', () => this.onVisibilityChange());
 
+    this.surfaceAnchor.setCenter(this.settings.surfaceX, this.settings.surfaceY);
     this.selectAnchor();
     this.applySettings();
     this.layout();
@@ -263,9 +287,12 @@ export class App {
     }
 
     this.cameraDown = false;
-    // La cámara acaba de (re)abrirse: el móvil pudo moverse, así que se vuelve a buscar la hoja.
+    // La cámara acaba de (re)abrirse: el móvil pudo moverse, así que se vuelve a buscar la hoja
+    // o a confirmar dónde va la arena sin hoja (parte del último sitio donde se fijó).
     this.tableAnchor.clear();
     this.scanner?.reset();
+    this.placing = true;
+    this.anchorLost = false;
     this.applySettings();
     this.layout();
     void this.requestWakeLock();
@@ -283,37 +310,93 @@ export class App {
     if (this.anchor.ready) this.arenaView.appear();
   }
 
-  // ───────────────────────── Anclaje: mesa o superpuesto ─────────────────────────
+  // ───────────────────────── Anclaje: con hoja, sin hoja o superpuesto ─────────────────────────
 
   /** Activa el anclaje guardado en los ajustes. Sin cámara real (simulación) solo hay superposición. */
   private selectAnchor(): void {
-    const table = this.settings.anchorMode === 'table' && !this.simulated;
-    this.anchor.use(table ? this.tableAnchor : this.overlayAnchor);
-    this.arenaView.setTableMode(table);
-    this.hud.setAnchorMode(table ? 'table' : 'overlay');
+    const mode: AnchorMode = this.simulated ? 'overlay' : this.settings.anchorMode;
+    this.anchor.use(
+      mode === 'table' ? this.tableAnchor : mode === 'surface' ? this.surfaceAnchor : this.overlayAnchor,
+    );
+    this.arenaView.setTableMode(mode !== 'overlay');
+    this.hud.setAnchorMode(mode);
   }
 
-  private useAnchor(mode: AnchorMode): void {
-    if (mode === 'table' && this.simulated) return;
+  private useAnchor(mode: 'table' | 'surface'): void {
+    if (this.simulated) return;
     this.settings.anchorMode = mode;
     saveSettings(this.settings);
     this.selectAnchor();
     if (mode === 'table') {
       this.tableAnchor.clear();
       this.scanner?.reset();
+    } else {
+      // Sin hoja siempre se empieza colocando (parte del último sitio donde se fijó).
+      this.placing = true;
     }
     this.motion?.reset();
+    this.anchorLost = false;
+    this.bannerUntil = 0;
     this.tableSetup.setState('hidden');
     this.layout();
     this.syncTableSetup();
     if (this.anchor.ready) this.arenaView.appear();
   }
 
-  /** Tarjeta de búsqueda visible solo en la preparación, en modo mesa y sin arena colocada. */
+  /** La arena está colocada y fijada: se puede empezar a jugar. */
+  private get arenaFixed(): boolean {
+    return this.anchor.ready && !(this.anchor.mode === 'surface' && this.placing);
+  }
+
+  /** Tarjeta de preparación según el modo: buscar la hoja, marcar esquinas o colocar sin hoja. */
   private syncTableSetup(): void {
-    const searching = this.state === 'prepare' && this.anchor.mode === 'table' && !this.anchor.ready;
-    if (!searching) this.tableSetup.setState('hidden');
-    else if (this.tableSetup.current === 'hidden') this.tableSetup.setState('searching');
+    const prepare = this.state === 'prepare';
+    const mode = this.anchor.mode;
+    const surfacePlacing = prepare && mode === 'surface' && this.placing;
+    this.arenaView.setPlacementGrid(surfacePlacing);
+    if (prepare && mode === 'table' && !this.anchor.ready) {
+      const current = this.tableSetup.current;
+      if (current !== 'searching' && current !== 'manual') this.tableSetup.setState('searching');
+    } else if (surfacePlacing) {
+      if (this.tableSetup.current !== 'surface') this.tableSetup.setState('surface');
+      this.updateDragPoint();
+    } else {
+      this.tableSetup.setState('hidden');
+    }
+  }
+
+  /** Sin hoja: la arena sigue al dedo mientras se coloca. */
+  private dragArena(x: number, y: number): void {
+    if (this.anchor.mode !== 'surface' || !this.placing) return;
+    if (this.surfaceAnchor.moveTo(x, y)) this.updateDragPoint();
+  }
+
+  private updateDragPoint(): void {
+    this.tableSetup.setDragPoint(this.surfaceAnchor.centerX * this.viewWidth, this.surfaceAnchor.centerY * this.viewHeight);
+  }
+
+  private confirmSurface(): void {
+    this.placing = false;
+    this.settings.surfaceX = this.surfaceAnchor.centerX;
+    this.settings.surfaceY = this.surfaceAnchor.centerY;
+    saveSettings(this.settings);
+    this.syncTableSetup();
+    this.arenaView.appear();
+    this.sfx.confirm();
+    this.confirm.arm(performance.now());
+    this.motion?.capture(this.camera.video);
+    this.flashBanner('¡Arena fijada a la mesa! No muevas el móvil');
+  }
+
+  /** Sin hoja: volver a colocar la arena. */
+  private moveArena(): void {
+    if (this.anchor.mode !== 'surface') {
+      this.useAnchor('surface');
+      return;
+    }
+    this.placing = true;
+    this.motion?.reset();
+    this.syncTableSetup();
   }
 
   /** Vuelve a buscar la hoja desde cero (también sirve para cancelar el marcado a mano). */
@@ -387,44 +470,71 @@ export class App {
   }
 
   /**
-   * El móvil se movió: la arena ya no coincide con la mesa. En partida se pausa y se busca la hoja
-   * sin tocar nada; fuera de la partida se vuelve a la preparación.
+   * El móvil se movió: la arena ya no coincide con la mesa.
+   *  - En partida: pausa sin tocar nada. Se conserva la colocación: si el móvil vuelve a su sitio la
+   *    partida sigue tal cual; con hoja, además, se busca la hoja y se recoloca la arena sobre ella.
+   *  - Fuera de la partida: se vuelve a buscar la hoja o a colocar la arena.
    */
   private onAnchorLost(now: number): void {
-    this.motion?.reset();
-    this.tableAnchor.clear();
-    this.scanner?.reset();
-    this.layout();
     this.sfx.trackingLost();
+    const table = this.anchor.mode === 'table';
     if (this.state === 'playing' && !this.session.finished) {
       this.grab.cancel();
       this.anchorLost = true;
       this.anchorLostAt = now;
-    } else if (this.state === 'result') {
-      this.enterPrepare();
-    } else {
-      this.syncTableSetup();
-    }
-    this.flashBanner('El móvil se movió: vuelvo a buscar la hoja');
-  }
-
-  /** En partida, con la arena perdida: busca la hoja sin interfaz; si no aparece, sigue en superpuesta. */
-  private recoverAnchor(now: number): void {
-    const scanner = this.scanner;
-    if (scanner?.update(this.camera.video, now) && scanner.stable && this.lockSheet(scanner.corners)) {
-      this.anchorLost = false;
+      this.returnStreak = 0;
+      this.scanner?.reset();
+      this.flashBanner(table ? 'El móvil se movió: buscando la hoja' : 'El móvil se movió: vuelve a ponerlo como estaba');
       return;
     }
+    this.motion?.reset();
+    if (table) {
+      this.tableAnchor.clear();
+      this.scanner?.reset();
+    } else {
+      this.placing = true;
+    }
+    this.layout();
+    if (this.state === 'result') this.enterPrepare();
+    else this.syncTableSetup();
+    this.flashBanner(table ? 'El móvil se movió: vuelvo a buscar la hoja' : 'El móvil se movió: vuelve a colocar la arena');
+  }
+
+  /**
+   * En partida, con la arena perdida: ¿volvió el móvil a su sitio? ¿(con hoja) se ve la hoja otra vez?
+   * Si nada de eso ocurre en unos segundos, la partida sigue con la arena donde estaba en pantalla.
+   */
+  private recoverAnchor(now: number): void {
+    const recentHand = now - this.handPointsAt < 300;
+    const correlation = this.motion?.measure(this.camera.video, now, recentHand ? this.handBox : null) ?? null;
+    if (correlation !== null) this.returnStreak = correlation >= RETURN_CORRELATION ? this.returnStreak + 1 : 0;
+    if (this.returnStreak >= RETURN_CHECKS) {
+      this.resumeAnchor('El móvil volvió a su sitio: ¡seguimos!');
+      return;
+    }
+    if (this.anchor.mode === 'table') {
+      const scanner = this.scanner;
+      if (scanner?.update(this.camera.video, now) && scanner.stable && this.lockSheet(scanner.corners)) {
+        this.anchorLost = false;
+        return;
+      }
+    }
     if (now - this.anchorLostAt > ANCHOR_RECOVERY_MS) {
-      this.anchorLost = false;
-      this.useAnchor('overlay');
-      this.flashBanner('No encuentro la hoja: la partida sigue con la arena superpuesta');
+      this.resumeAnchor('La partida sigue: la arena se queda donde estaba en la pantalla');
     }
   }
 
-  /** Vigilancia del anclaje (solo en modo mesa y con la arena colocada). */
+  private resumeAnchor(message: string): void {
+    this.anchorLost = false;
+    // Lo que ve ahora la cámara pasa a ser la nueva referencia de "móvil quieto".
+    this.motion?.capture(this.camera.video);
+    this.flashBanner(message);
+  }
+
+  /** Vigilancia del anclaje: con la arena fijada sobre la mesa (con o sin hoja). */
   private watchAnchor(now: number): void {
-    if (!this.motion || this.cameraDown || this.anchor.mode !== 'table' || !this.anchor.ready) return;
+    if (!this.motion || this.cameraDown || this.anchorLost) return;
+    if (this.anchor.mode === 'overlay' || !this.arenaFixed) return;
     const recentHand = now - this.handPointsAt < 300;
     if (this.motion.update(this.camera.video, now, recentHand ? this.handBox : null)) this.onAnchorLost(now);
   }
@@ -595,8 +705,11 @@ export class App {
   }
 
   private layout(): void {
-    this.viewWidth = window.innerWidth;
-    this.viewHeight = window.innerHeight;
+    // Tamaño real del escenario (no de la ventana): si el navegador hace zoom o cambia sus barras,
+    // la ventana "visual" cambia pero el escenario fijo no, y la arena no debe encogerse.
+    this.viewWidth = this.stage.clientWidth || window.innerWidth;
+    this.viewHeight = this.stage.clientHeight || window.innerHeight;
+    this.surfaceAnchor.setVideo(this.camera.width, this.camera.height);
     this.renderer.resize(this.viewWidth, this.viewHeight);
     this.diagnostics.resize(this.viewWidth, this.viewHeight);
     this.tableAnchor.setMirrored(this.mirrored);
@@ -750,6 +863,19 @@ export class App {
     this.occluder.update(this.maskPoints, visible, this.anchor.camera, this.viewWidth, this.viewHeight, HAND_MASK_DILATE);
   }
 
+  /** Puntas de pulgar e índice en pantalla: el jugador ve en todo momento si sus dedos se detectan. */
+  private updateFingers(now: number): void {
+    const hand = this.gestures.state;
+    const p = this.handPoints;
+    const visible =
+      !this.simulated &&
+      !this.diagnostics.active &&
+      hand.tracking !== 'lost' &&
+      now - this.handPointsAt < HAND_MASK_MAX_AGE_MS * 2;
+    // Landmark 4 = punta del pulgar, 8 = punta del índice.
+    this.hud.setFingers(visible, p[8]!, p[9]!, p[16]!, p[17]!, hand.pinching);
+  }
+
   private updateMusic(now: number): void {
     let mood: MusicMood = 'menu';
     if (this.state === 'playing') {
@@ -807,9 +933,10 @@ export class App {
     if (!frozen) this.watchAnchor(now);
     this.gestures.clearEvents();
     this.updateMusic(now);
-    // Sin sitio donde colocarla (buscando la hoja), la arena no se dibuja.
-    this.renderer.root.visible = this.anchor.ready;
+    // Sin sitio donde colocarla (buscando la hoja, o el móvil se movió), la arena no se dibuja.
+    this.renderer.root.visible = this.anchor.ready && !this.anchorLost;
     this.updateOccluder(now);
+    this.updateFingers(now);
 
     this.arenaView.setLives(this.session.lives);
     this.arenaView.update(dt);
@@ -845,8 +972,28 @@ export class App {
     }
   };
 
+  /** Ayuda cuando la cámara no puede ver bien la mano: poca luz o mano demasiado pequeña en la imagen. */
+  private visionHint(): string {
+    if (this.simulated) return '';
+    const hand = this.gestures.state;
+    const G = CONFIG.gesture;
+    if (hand.tracking === 'lost') {
+      const light = this.motion?.brightness(this.camera.video, performance.now()) ?? 255;
+      return light < G.darkScene ? 'Falta luz: enciende una lámpara para que se vean bien los dedos' : '';
+    }
+    const size = this.features.handSize;
+    if (hand.tracking === 'ok' && !this.grab.held && size > 0 && size < G.smallHandSize) {
+      return 'Acerca la mano a la cámara: se ve muy pequeña';
+    }
+    return '';
+  }
+
   private describeAnchor(): string {
     if (this.anchor.mode === 'overlay') return 'superpuesta';
+    if (this.anchor.mode === 'surface') {
+      const still = this.motion ? ` · quieto ${this.motion.correlation.toFixed(2)}` : '';
+      return `sin hoja · ${this.placing ? 'colocando' : 'fijada'} · incl ${this.settings.arenaTiltDeg}°${still}`;
+    }
     const t = this.tableAnchor;
     if (!t.ready) return 'mesa · buscando hoja';
     const still = this.motion ? ` · quieto ${this.motion.correlation.toFixed(2)}` : '';
@@ -890,7 +1037,7 @@ export class App {
     if (this.anchorLost) {
       // Sin arena no se juega, sea cual sea la fase: nada avanza hasta recolocarla.
       this.paused = true;
-      this.hud.setPaused(true, 'anchor');
+      this.hud.setPaused(true, this.anchor.mode === 'table' ? 'anchor' : 'surface');
       return;
     }
     if (this.session.phase !== 'combat') {
@@ -913,8 +1060,8 @@ export class App {
     const radius = CONFIG.gesture.confirmZoneFraction * Math.min(this.viewWidth, this.viewHeight);
     const inZone =
       Math.hypot(hand.palmX - this.corePx.x, hand.palmY - this.corePx.y) <= radius * CONFIRM_ZONE_TOLERANCE;
-    // Sin arena colocada no hay núcleo sobre el que poner la palma.
-    const ready = this.anchor.ready;
+    // Sin arena colocada y fijada no hay núcleo sobre el que poner la palma.
+    const ready = this.arenaFixed;
     const active = ready && hand.tracking === 'ok' && hand.stable && hand.openPalm && inZone;
     const fired = this.confirm.update(dtMs, now, active);
     this.hud.setConfirmVisible(ready);
@@ -926,7 +1073,7 @@ export class App {
     const hand = this.gestures.state;
     const lost = hand.tracking === 'lost';
     this.hud.setHand(hand.tracking);
-    const ready = this.anchor.ready;
+    const ready = this.arenaFixed;
     this.hud.setAnchorLabel(ready || this.anchor.mode === 'overlay' ? this.anchor.label : 'Colocando la arena…');
     this.hud.setCalibrationVisible(ready);
 
@@ -980,15 +1127,18 @@ export class App {
         );
       }
       const now = performance.now();
+      const vision = this.visionHint();
       if (this.paused) hint = '';
-      else if (handMissing) hint = 'Acerca la mano a la arena';
+      else if (handMissing) hint = vision || 'Acerca la mano a la arena';
+      else if (vision) hint = vision;
       else if (tutorialStep > 0) hint = '';
       else if (now < this.kindHintUntil) hint = this.kindHint;
       else if (now < this.combatHintUntil) hint = '¡Defiende el núcleo!';
-    } else if (lost && ready) {
-      hint = 'Mete una mano en la imagen';
-    } else if (this.state === 'prepare' && ready) {
-      hint = 'Para empezar: palma abierta sobre el núcleo';
+    } else if (ready) {
+      const vision = this.visionHint();
+      if (vision) hint = vision;
+      else if (lost) hint = 'Mete una mano en la imagen';
+      else if (this.state === 'prepare') hint = 'Para empezar: palma abierta sobre el núcleo';
     }
     this.hud.setTutorial(tutorialStep, TUTORIAL_STEPS, tutorialIcon, tutorialText);
     this.hud.setHint(hint);
@@ -1153,6 +1303,10 @@ export class App {
       anchor: () => ({
         mode: this.anchor.mode,
         ready: this.anchor.ready,
+        fixed: this.arenaFixed,
+        placing: this.placing,
+        lost: this.anchorLost,
+        surface: { x: this.surfaceAnchor.centerX, y: this.surfaceAnchor.centerY },
         radiusCm: this.tableAnchor.radiusMeters * 100,
         heightCm: this.tableAnchor.heightMeters * 100,
         focalPx: this.tableAnchor.focalPx,
@@ -1168,9 +1322,11 @@ export class App {
         corners: this.scanner ? Array.from(this.scanner.corners) : [],
       }),
       setup: this.tableSetup,
-      useAnchor: (mode: AnchorMode) => this.useAnchor(mode),
+      useAnchor: (mode: 'table' | 'surface') => this.useAnchor(mode),
       /** Simula que el móvil se movió (la vigilancia real compara la imagen con la del anclaje). */
       loseAnchor: () => this.onAnchorLost(performance.now()),
+      /** Solo pruebas sin mano simulada: empieza la partida como si se hubiera hecho el gesto. */
+      startMatch: () => this.startSession(),
       motion: () => this.motion?.correlation ?? 1,
       gremlins: () =>
         this.world.gremlins

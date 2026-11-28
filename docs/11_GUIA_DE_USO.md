@@ -61,8 +61,26 @@ Esto hace que la **página** del juego sea accesible desde Internet mientras el 
 - Móvil en un **soporte estable**, en **horizontal**, cámara trasera mirando a la mesa en diagonal (unos 45°), a 30–40 cm de la superficie.
 - Pon una **hoja blanca** (carta o A4, la que elijas en Ajustes) sobre la mesa, delante del móvil. Que se vea **entera** en la imagen y que la mesa sea más oscura que la hoja (madera, tela o cualquier color que no sea blanco).
 - Al pulsar «Activar cámara», el juego busca la hoja: dibuja su contorno en amarillo, se pone verde cuando la ve estable y **la arena se pega encima** sola (en 1–2 segundos). El chip de arriba dice «Arena pegada a la mesa · no muevas el móvil».
-- **Deja la hoja y el móvil quietos** durante la partida. Si el móvil se mueve, el juego lo nota, pausa y vuelve a colocar la arena solo en cuanto ve la hoja; si no la encuentra en 8 segundos, sigue con la arena superpuesta.
-- Si no la encuentra: «Marcar esquinas a mano» y arrastra los 4 puntos a las esquinas de la hoja → «Fijar arena aquí». O «Jugar sin hoja» (arena superpuesta, no anclada).
+- **Deja la hoja y el móvil quietos** durante la partida. Si el móvil se mueve, el juego lo nota y pausa: sigue solo si el móvil vuelve a su sitio o si vuelve a ver la hoja; si en 8 segundos no pasa ninguna de las dos cosas, sigue con la arena donde estaba en la pantalla.
+- Si no la encuentra: «Marcar esquinas a mano» y arrastra los 4 puntos a las esquinas de la hoja → «Fijar arena aquí».
+
+### Sin hoja
+
+«Jugar sin hoja» coloca la arena a mano sobre cualquier superficie:
+
+1. Aparece la arena con una **rejilla amarilla** que se extiende por la mesa.
+2. **Arrástrala con el dedo** hasta donde la quieras (también con las flechas del teclado).
+3. Mueve **Inclinación** hasta que la rejilla parezca tumbada sobre la mesa (sus líneas deben ir en la misma dirección que los bordes o las vetas de la mesa). **Tamaño** cambia lo grande que se ve.
+4. Pulsa **«Fijar aquí»**. La arena se queda en ese sitio de la mesa y el chip dice «Arena fijada a la mesa · no muevas el móvil».
+
+El juego recuerda dónde la fijaste: la próxima vez basta con comprobarlo y pulsar «Fijar aquí». Si el móvil se mueve en plena partida, se pausa y sigue sola en cuanto el móvil vuelve a su sitio (o a los 8 segundos, con la arena donde estaba). Para recolocarla: «Ajustar arena» → «Mover la arena». Para volver a la hoja: «Usar una hoja».
+
+### Para que la cámara vea bien los dedos
+
+- **Mucha luz**, de frente o desde arriba. Con poca luz la cámara alarga la exposición y los dedos salen movidos: el juego avisa con «Falta luz».
+- La mano a **25–40 cm de la cámara**: si se ve muy pequeña, el juego avisa «Acerca la mano».
+- Pellizca con las **puntas** de pulgar e índice y que la cámara vea esas dos puntas (no las tapes con el resto de la mano).
+- Mientras juegas verás **dos puntos blancos** en las puntas de tu pulgar e índice, unidos por una línea: es lo que ve el detector. Cuando la línea se pone **amarilla y continua**, el pellizco cuenta. Si los puntos no aparecen o saltan, la cámara no está viendo bien la mano.
 - Te sientas detrás del móvil, viendo la pantalla, y metes **una mano** en la imagen por un lado o por debajo. La mano tapa a los gremlins que quedan detrás de ella, como si estuvieran de verdad en la mesa.
 - Luz uniforme y abundante. Evita una ventana o lámpara justo detrás de la mesa (contraluz).
 - La mano debe verse entera, con el pulgar y el índice visibles para la cámara.
@@ -91,7 +109,7 @@ La primera vez hay un **tutorial** de 3 pasos, sin reloj ni peligro: atrapar, la
 
 La pantalla solo se toca antes de jugar: para dar permiso, cambiar ajustes y colocar la arena.
 
-**Ajustes disponibles** (pantalla inicial): cámara trasera/frontal, hoja de referencia (carta o A4), sensibilidad del pellizco, invertir espejo, reducir efectos, efectos de sonido, música, la mano real tapa a los gremlins, texto grande, modo asistido (enemigos más lentos) y diagnóstico. **Ajustar arena** (pantalla de preparación): tamaño; sobre la mesa, además, «Buscar la hoja otra vez», «Marcar esquinas a mano» y «Jugar sin hoja»; en la arena superpuesta, posición, inclinación y «Pegar la arena a la mesa». Todo se guarda solo en ese dispositivo.
+**Ajustes disponibles** (pantalla inicial): cámara trasera/frontal, hoja de referencia (carta o A4), sensibilidad del pellizco, invertir espejo, reducir efectos, efectos de sonido, música, la mano real tapa a los gremlins, texto grande, modo asistido (enemigos más lentos) y diagnóstico. **Ajustar arena** (pantalla de preparación): con hoja, tamaño, «Buscar la hoja otra vez», «Marcar esquinas a mano» y «Jugar sin hoja»; sin hoja, «Mover la arena» y «Usar una hoja». Todo se guarda solo en ese dispositivo.
 
 **Privacidad:** el vídeo se analiza dentro del navegador del móvil. No se graba, no se envía a ningún servidor y no hay cuentas ni analíticas. Para apagar la cámara: botón «Ajustes» (antes o después de una ronda) o cierra la pestaña.
 
@@ -106,7 +124,9 @@ La pantalla solo se toca antes de jugar: para dar permiso, cambiar ajustes y col
 | Cuesta atrapar | Ajustes → sube la sensibilidad; mejora la luz; acerca la mano a la cámara |
 | Se lanza sin querer | Baja la sensibilidad y avísame con la línea «Último» del diagnóstico |
 | «No se pudo cargar el detector de mano» | Ejecuta `setup.cmd` otra vez (faltó la descarga del modelo) |
-| No encuentra la hoja | Que se vea entera y sin la mano encima; mesa más oscura que la hoja; más luz y sin reflejos fuertes. Si sigue sin verla: «Marcar esquinas a mano» |
+| No encuentra la hoja | Que se vea entera y sin la mano encima; mesa más oscura que la hoja; más luz y sin reflejos fuertes. Si sigue sin verla: «Marcar esquinas a mano» o «Jugar sin hoja» |
+| Los dedos fallan (no agarra, suelta solo) | Más luz; mano a 25–40 cm; que se vean las puntas de pulgar e índice (los dos puntos blancos deben seguirlas sin saltar). Si agarra mal, Ajustes → sube la sensibilidad; si suelta sin querer, bájala |
+| Al volver a activar la cámara la imagen cambia de tamaño | Ya corregido en la versión 1.2: se reutiliza la misma cámara. Si aún ocurre, anota la línea «Cámara» del diagnóstico antes y después |
 | La arena no coincide con la hoja | Revisa en Ajustes que el tamaño de hoja (carta/A4) sea el correcto y pulsa «Buscar la hoja otra vez» |
 | «El móvil se movió» sin haberlo tocado | Una vibración de la mesa o un cambio brusco de luz. Fija mejor el soporte; si ocurre a menudo, avísame con la línea «Cámara» del diagnóstico (el valor «quieto» baja de 0,55 cuando el juego cree que se movió) |
 | Los gremlins desaparecen alrededor de la mano | Es la mano real tapándolos; si molesta, Ajustes → desactiva «La mano real tapa a los gremlins» |

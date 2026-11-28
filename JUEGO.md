@@ -7,7 +7,7 @@
 - **Pilares (3):** manipulación tangible con la mano · caos legible con combos · partidas de 90 segundos que piden revancha.
 - **Bucle principal:** elegir presa → pellizcar → cargar/apuntar → soltar con impulso → choque y cadena → siguiente presa.
 - **Plataforma y controles:** web móvil (Safari iOS, Chrome Android), móvil en soporte apuntando a la mesa. **Una mano frente a la cámara; ningún control táctil durante la partida.**
-- **Escenario:** la arena se pega a la mesa real usando una hoja blanca (carta o A4) como referencia. Si no hay hoja, se juega con la arena superpuesta (anunciada como «no anclada»).
+- **Escenario:** la arena se pega a la mesa real usando una hoja blanca (carta o A4) como referencia. Sin hoja, el jugador la coloca a mano sobre la mesa (arrastrar, inclinar, «Fijar aquí»).
 
 | Gesto | Acción | Dónde |
 |---|---|---|
@@ -95,7 +95,7 @@ Todos estos valores son hipótesis iniciales **pendientes de playtest en móvil 
 - **Munición:** un gremlin lanzado que golpea a alguien se «gasta» al detenerse (puntúa su tipo, sin multiplicador). Si falla, sobrevive y vuelve a atacar.
 - **Combo:** cada impacto (golpe, golpe a armadura o víctima de explosión) dentro de 2,5 s del anterior sube el combo; el multiplicador es el número de impactos, de ×1 a ×5. Solo los derribos dan puntos. Sujetar no da puntos.
 - **Pausa:** automática si la mano falta más de 3,5 s en combate, si se cambia de pestaña o si el móvil se mueve (la arena se recoloca sola al reencontrar la hoja; si no aparece en 8 s, la partida sigue con la arena superpuesta).
-- **Anclaje:** pegado a la mesa con hoja — implementado · superpuesto calibrable — implementado como alternativa.
+- **Anclaje:** pegado a la mesa con hoja — implementado · sin hoja, colocado a mano sobre la mesa — implementado · superpuesto — solo en simulación y pruebas.
 
 ## 8. Decisiones
 | Fecha | Decisión | Por qué |
@@ -117,3 +117,7 @@ Todos estos valores son hipótesis iniciales **pendientes de playtest en móvil 
 | 2026-11-28 | Vigilancia de movimiento por correlación de una miniatura de 48 px, excluyendo la mano | F16: sin sensores ni permisos extra (iOS pide permiso para el acelerómetro); insensible a cambios de exposición |
 | 2026-11-28 | La mano real tapa lo virtual con una silueta de profundidad, no con segmentación | Coste casi nulo; la segmentación de personas competiría con la detección de mano por la GPU |
 | 2026-11-28 | Música sintetizada por capas según la oleada | Sin archivos ni licencias; la intensidad acompaña a la partida |
+| 2026-11-28 | **Sin hoja**: la arena se coloca a mano (arrastrar, inclinación, tamaño, «Fijar aquí») con perspectiva real según dónde se ponga; sustituye a la arena superpuesta | Con el móvil en soporte, una arena fijada en la imagen *es* una arena fijada en la mesa; la rejilla ayuda a igualar la inclinación; la vigilancia de movimiento avisa si el móvil se mueve |
+| 2026-11-28 | Si el móvil se mueve en partida se conserva la colocación y la partida sigue sola cuando vuelve a su sitio (correlación ≥ 0,8 tres veces) | No hace falta tocar la pantalla para recuperarse; un golpe al soporte no arruina la partida |
+| 2026-11-28 | Seguimiento de dedos más robusto: umbrales de MediaPipe 0,4/0,35/0,35, mediana de 3 lecturas en el pellizco, umbrales adaptados a la apertura de mano del jugador (como mucho −25 %), tolerancia a pérdidas 450/900 ms | El detector insiste más antes de perder la mano y un fallo de un solo fotograma ya no suelta ni agarra; nunca puede ser "100 %": por eso, además, se ven los dedos detectados y se avisa de poca luz o mano pequeña |
+| 2026-11-28 | Misma cámara física al reactivar; en iPhone se prefiere la lente principal; el encuadre se recalcula si el vídeo cambia de tamaño | Al reactivar la cámara la imagen podía cambiar de lente o resolución y la arena "encogerse" |

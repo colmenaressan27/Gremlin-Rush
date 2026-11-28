@@ -7,7 +7,12 @@ export interface ArenaCalibration {
   tiltDeg: number;
 }
 
-export type AnchorMode = 'overlay' | 'table';
+/**
+ * 'table'   = pegada a una hoja detectada sobre la mesa.
+ * 'surface' = colocada a mano sobre la mesa, sin hoja.
+ * 'overlay' = superpuesta a la imagen (solo simulación y pruebas: no simula la mesa).
+ */
+export type AnchorMode = 'overlay' | 'table' | 'surface';
 
 /**
  * Contrato de anclaje: cómo se relaciona la pantalla con el plano de juego.
@@ -15,7 +20,6 @@ export type AnchorMode = 'overlay' | 'table';
  * está superpuesta o pegada a la mesa.
  */
 export interface ArenaAnchor {
-  /** 'overlay' = arena superpuesta a la cámara (NO anclada al mundo). 'table' = anclada a una hoja sobre la mesa. */
   readonly mode: AnchorMode;
   /** Texto honesto que se muestra al jugador sobre el modo activo. */
   readonly label: string;

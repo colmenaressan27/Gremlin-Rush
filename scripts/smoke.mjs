@@ -351,10 +351,74 @@ async function tableAnchoring(baseUrl) {
     const recovered = await waitFor(page, `g.anchor().ready`, 8000, 'arena recolocada');
     check('F16 pérdida de anclaje: se avisa, se busca la hoja y la arena se recoloca sola', lostNow && recovered);
 
+    // Sin hoja: se arrastra la arena con el dedo, se ajusta la inclinación y se fija.
     await page.getByText('Ajustar arena').click();
     await page.getByRole('button', { name: 'Jugar sin hoja' }).click();
-    const overlay = await gr(page, 'g.anchor()');
-    check('«Jugar sin hoja» cambia a la arena superpuesta', overlay.mode === 'overlay' && overlay.ready);
+    const surface = await gr(page, 'g.anchor()');
+    const card = page.locator('.table-card');
+    check(
+      '«Jugar sin hoja» pasa a colocar la arena a mano',
+      surface.mode === 'surface' && surface.placing && (await card.getByText('Coloca la arena').isVisible()),
+    );
+    const W = a.view.width;
+    const H = a.view.height;
+    await page.mouse.move(W * 0.5, H * 0.6);
+    await page.mouse.down();
+    await page.mouse.move(W * 0.38, H * 0.66, { steps: 6 });
+    await page.mouse.up();
+    const dragged = await gr(page, 'g.core()');
+    const dragOff = Math.hypot(dragged.x - W * 0.38, dragged.y - H * 0.66);
+    check('la arena sigue al dedo: el núcleo queda bajo el punto donde se suelta', dragOff < 3, `desvío ${dragOff.toFixed(1)} px`);
+    await card.getByLabel('Inclinación').fill('68');
+    const tilted = await gr(page, 'g.core()');
+    check('al cambiar la inclinación la arena no se mueve de su sitio', Math.hypot(tilted.x - dragged.x, tilted.y - dragged.y) < 3);
+    await sleep(300);
+    await page.screenshot({ path: join(shots, 'd3-sin-hoja-colocando.png') });
+    check('no se puede empezar sin fijar la arena', !(await gr(page, 'g.anchor().fixed')));
+    await card.getByRole('button', { name: 'Fijar aquí' }).click();
+    const fixed = await gr(page, 'g.anchor()');
+    const announced = await page
+      .getByText('Arena fijada a la mesa · no muevas el móvil')
+      .waitFor({ timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+    check('«Fijar aquí» deja la arena fijada y lo anuncia', fixed.fixed && !fixed.placing && announced);
+    await sleep(900);
+    await page.screenshot({ path: join(shots, 'd4-sin-hoja-fijada.png') });
+
+    // Volver a activar la cámara no debe cambiar el tamaño de la imagen ni el sitio de la arena.
+    const before = await gr(page, '({ core: g.core(), a: g.anchor() })');
+    await page.getByRole('button', { name: 'Ajustes' }).click();
+    await page.getByRole('button', { name: 'Activar cámara' }).click();
+    await waitFor(page, `g.state() === 'prepare'`, 30000, 'prepare de nuevo');
+    await sleep(500);
+    const after = await gr(page, '({ core: g.core(), a: g.anchor() })');
+    const sameView =
+      after.a.view.width === before.a.view.width &&
+      after.a.view.height === before.a.view.height &&
+      after.a.video.width === before.a.video.width &&
+      after.a.video.height === before.a.video.height;
+    const coreShift = Math.hypot(after.core.x - before.core.x, after.core.y - before.core.y);
+    check(
+      'al volver a activar la cámara, imagen y arena conservan tamaño y sitio',
+      sameView && coreShift < 2,
+      `vídeo ${after.a.video.width}×${after.a.video.height}, núcleo desplazado ${coreShift.toFixed(1)} px`,
+    );
+    await card.getByRole('button', { name: 'Fijar aquí' }).click();
+
+    // F16 sin hoja, en plena partida: pausa y, si el móvil vuelve a su sitio, la partida sigue sola.
+    await gr(page, 'g.startMatch()');
+    await sleep(400);
+    await gr(page, 'g.loseAnchor()');
+    const pausedLost = await gr(page, 'g.anchor().lost');
+    const pauseText = await page
+      .locator('.pause')
+      .getByText('Vuelve a ponerlo como estaba')
+      .waitFor({ timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+    const resumed = await waitFor(page, `!g.anchor().lost && g.state() === 'playing'`, 5000, 'partida reanudada');
+    check('F16 sin hoja: si el móvil se mueve en partida, pausa y sigue sola al volver a su sitio', pausedLost && pauseText && resumed);
     check('sin errores de ejecución (mesa)', errors.length === 0, errors.slice(0, 3).join(' | '));
     await page.close();
   } finally {

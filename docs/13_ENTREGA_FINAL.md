@@ -30,9 +30,9 @@ Una partida completa, de principio a fin y sin tocar la pantalla mientras se jue
 | Comprobación | Resultado |
 |---|---|
 | `npm run typecheck` | Sin errores |
-| `npm test` | **84/84** pruebas unitarias |
+| `npm test` | **95/95** pruebas unitarias |
 | `npm run build` | Correcta |
-| `npm run smoke` | **45/45** comprobaciones (sección 2.1) |
+| `npm run smoke` | **51/51** comprobaciones (sección 2.1) |
 
 Las pruebas unitarias nuevas cubren:
 
@@ -52,7 +52,7 @@ Con el ratón haciendo de mano y cámaras falsas de Chrome recorre:
 - **D, mesa:** con un **vídeo sintético de una mesa con una hoja carta**, la hoja se detecta sola y el núcleo cae en su centro real (0,0 px de desvío, con imagen en espejo; error de pose 0,11 px). La altura del móvil estimada es 45,8 cm, frente a los 46 cm del vídeo generado. También prueba las esquinas a mano, que no haya falsas alarmas con el móvil quieto, la recolocación tras perder el anclaje y el paso a superpuesta.
 - **E, oleada 2 (modo asistido):** se anuncia la oleada, aparecen Bomb y Tank y un Bomb lanzado explota.
 
-Última ejecución: 28 nov 2026, **45/45**. Capturas en `qa-artifacts/`.
+Última ejecución: 28 nov 2026 (versión 1.2), **51/51**: incluye el modo sin hoja (la arena sigue al dedo con 0,0 px de desvío, se fija, y en partida pausa y sigue sola al volver el móvil a su sitio) y que reactivar la cámara no cambia el tamaño de la imagen ni el sitio de la arena. Capturas en `qa-artifacts/`.
 
 **Lo que esto no demuestra:** que se juegue bien con una mano real, que la hoja se detecte con la luz y la mesa del jugador, ni el rendimiento en un teléfono. Todo eso es la sección 5.
 
@@ -116,7 +116,19 @@ Con el ratón haciendo de mano y cámaras falsas de Chrome recorre:
 | ¿La música y los efectos acompañan o cansan? | |
 | ¿Quisiste jugar otra? | |
 
-## 6. Siguiente tanda (acordada con el propietario)
+## 6. Versión 1.2 (28 nov 2026): cambios tras la primera prueba del propietario
+
+El propietario informó de tres problemas (sin cifras): el seguimiento de los dedos fallaba, al volver a activar la cámara la imagen se achicaba, y pedía un modo sin hoja.
+
+| Problema | Cambio |
+|---|---|
+| Dedos que fallan | Umbrales de MediaPipe más permisivos (0,4 / 0,35 / 0,35) para no perder la mano en posturas difíciles · mediana de 3 lecturas en el pellizco (un fallo de un fotograma ya no suelta ni agarra) · umbrales que se adaptan a quien abre poco la mano (como mucho −25 %) · tolerancia a pérdidas breves 450 ms (900 ms sujetando) · **puntos en las puntas de pulgar e índice** (amarillo = pellizco) · avisos de «Falta luz» y «Acerca la mano» |
+| La imagen se achica al reactivar la cámara | Se reutiliza la misma cámara física; en iPhone se cambia a la lente principal si el sistema eligió una doble/triple (cambian de zoom solas) · el encuadre se recalcula si el vídeo cambia de tamaño · se mide el escenario real, no la ventana (inmune al zoom del navegador) |
+| Modo sin hoja | Arrastrar la arena con el dedo, inclinación y tamaño con rejilla de ayuda, «Fijar aquí»; perspectiva real según el sitio; recuerda la colocación; vigila si el móvil se mueve y la partida sigue sola cuando vuelve a su sitio |
+
+**Lo que no se puede prometer:** ningún detector ve los dedos el 100 % de las veces (luz, desenfoque por movimiento, dedos tapados). Con estos cambios falla menos y, cuando falla, el jugador lo ve (los puntos) y sabe por qué (los avisos). La cifra real de agarres sale de la hoja de prueba de la sección 5.
+
+## 7. Siguiente tanda (acordada con el propietario)
 
 - **Fuera de alcance de esta versión, para plantear:** multijugador, clasificación en línea, cuentas, dos manos, más enemigos y jefes. Los tres primeros chocan con condiciones del kit (sin backend, sin pagos, sin login): habría que decidir cómo hacerlos sin romperlas (por ejemplo, multijugador local por turnos en el mismo móvil y clasificación solo local).
 - **Modelos 3D esculpidos** en lugar de geometría generada (con licencia verificable) y **más música** (temas por oleada).
